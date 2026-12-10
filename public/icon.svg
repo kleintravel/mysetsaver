@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="My Set Saver icon">
+  <rect width="512" height="512" rx="112" fill="#0d332f"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#54ca9f" stroke-width="14"/>
+  <path d="M132 184h248v184a28 28 0 0 1-28 28H160a28 28 0 0 1-28-28V184Z" fill="#051614" stroke="#54ca9f" stroke-width="12"/>
+  <path d="M132 148a28 28 0 0 1 28-28h192a28 28 0 0 1 28 28v36H132v-36Z" fill="#54ca9f"/>
+  <path d="M256 352c-4-3-72-50-72-96 0-24 19-42 42-42 13 0 24 6 30 16 6-10 17-16 30-16 23 0 42 18 42 42 0 46-68 93-72 96Z" fill="#ee60aa"/>
+</svg>

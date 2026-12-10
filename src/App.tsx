@@ -1,0 +1,616 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { CalendarDays, Clock, ListMusic } from 'lucide-react';
+import { AdminView } from './components/AdminView';
+import { DataPrivacyModal } from './components/DataPrivacyModal';
+import { EditTimeModal } from './components/EditTimeModal';
+import { Header } from './components/Header';
+import { ImportShareModal } from './components/ImportShareModal';
+import { LineupView } from './components/LineupView';
+import { ModalDialog } from './components/ModalDialog';
+import { PersonalItemModal } from './components/PersonalItemModal';
+import { RightNowBanner } from './components/RightNowBanner';
+import { ShareModal } from './components/ShareModal';
+import { ShipHoursView } from './components/ShipHoursView';
+import { TimelineView } from './components/TimelineView';
+import { useToast } from './components/ToastProvider';
+import { WallpaperModal } from './components/WallpaperModal';
+import { decodeShareParam, type SharePayload } from './lib/share';
+import {
+  createDefaultUserState,
+  loadCachedCatalog,
+  loadUserState,
+  purgeAllLocalData,
+  saveCachedCatalog,
+  saveUserState,
+} from './lib/storage';
+import { detectClashes, sortTimelineItems } from './lib/time';
+import {
+  FestivalCatalogSchema,
+  type FestivalCatalog,
+  type PersonalItem,
+  type ScheduleEvent,
+  type TimeOverride,
+  type TimelineEntry,
+  type UserLocalState,
+} from './types/schedule';
+
+export default function App() {
+  const { showToast } = useToast();
+  const [catalog, setCatalog] = useState<FestivalCatalog | null>(() => loadCachedCatalog());
+  const [loading, setLoading] = useState(!loadCachedCatalog());
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
+
+  const [userState, setUserState] = useState<UserLocalState>(() => loadUserState());
+  const [activeTab, setActiveTab] = useState<'lineup' | 'timeline' | 'hours'>('lineup');
+  const [selectedDay, setSelectedDay] = useState<string>('2026-01-22');
+  const [timelineDay, setTimelineDay] = useState<string>('all');
+  const [sortMode, setSortMode] = useState<'time' | 'priority'>('time');
+  const [isAdminRoute, setIsAdminRoute] = useState(
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/admin'),
+  );
+
+  // Modals
+  const [cabinModalOpen, setCabinModalOpen] = useState(false);
+  const [cabinDraft, setCabinDraft] = useState('');
+  const [personalModalOpen, setPersonalModalOpen] = useState(false);
+  const [editingPersonal, setEditingPersonal] = useState<PersonalItem | null>(null);
+  const [editingEvent, setEditingEvent] = useState<ScheduleEvent | null>(null);
+  const [wallpaperModalOpen, setWallpaperModalOpen] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [pendingShare, setPendingShare] = useState<SharePayload | null>(null);
+
+  // Persist user state locally on every change
+  useEffect(() => {
+    saveUserState(userState);
+  }, [userState]);
+
+  // Online/offline listeners
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Browser back/forward for /admin
+  useEffect(() => {
+    const onPop = () => {
+      setIsAdminRoute(window.location.pathname.startsWith('/admin'));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  // Fetch schedule from Cloudflare Pages Function (/api/schedule) with static fallback (/data/schedule.json)
+  useEffect(() => {
+    let active = true;
+    async function fetchCatalog() {
+      try {
+        let json: unknown;
+        try {
+          const apiRes = await fetch('/api/schedule');
+          const ct = apiRes.headers.get('content-type') ?? '';
+          if (apiRes.ok && ct.includes('application/json')) {
+            json = await apiRes.json();
+          } else {
+            throw new Error('Fallback to static schedule');
+          }
+        } catch {
+          const staticRes = await fetch('/data/schedule.json');
+          if (!staticRes.ok) throw new Error(`HTTP ${staticRes.status}`);
+          json = await staticRes.json();
+        }
+        const parsed = FestivalCatalogSchema.safeParse(json);
+        if (!parsed.success) throw new Error('Invalid festival catalog schema');
+        if (!active) return;
+        setCatalog(parsed.data);
+        saveCachedCatalog(parsed.data);
+        if (parsed.data.days[0]) {
+          setSelectedDay((prev) =>
+            parsed.data.days.some((d) => d.date === prev) ? prev : parsed.data.days[0].date,
+          );
+        }
+        setLoadError(null);
+      } catch (err) {
+        if (!active) return;
+        if (!catalog) {
+          setLoadError(err instanceof Error ? err.message : 'Unable to load schedule');
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    fetchCatalog();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Parse ?share=... query param safely on load
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const shareParam = params.get('share');
+    if (!shareParam) return;
+
+    const decoded = decodeShareParam(shareParam);
+    if (decoded.ok) {
+      setPendingShare(decoded.payload);
+    } else {
+      showToast(decoded.error, 'error');
+    }
+
+    const cleanUrl = window.location.pathname;
+    window.history.replaceState({}, '', cleanUrl);
+  }, [showToast]);
+
+  // Build merged timeline entries (saved catalog events + personal dining/breaks)
+  const allTimelineItems = useMemo<TimelineEntry[]>(() => {
+    if (!catalog) return [];
+
+    const savedSet = new Set(userState.savedEventIds);
+    const catalogEntries: TimelineEntry[] = catalog.events
+      .filter((ev) => savedSet.has(ev.id))
+      .map((ev) => {
+        const ov = userState.timeOverrides[ev.id];
+        return {
+          id: ev.id,
+          source: 'catalog',
+          kind: ev.kind,
+          title: ev.title,
+          subtitle: ev.subtitle,
+          day: ov?.day ?? ev.day,
+          startTime: ov?.startTime ?? ev.startTime,
+          endTime: ov?.endTime ?? ev.endTime,
+          venue: ov?.venue ?? ev.venue,
+          venueLocation: ev.venueLocation,
+          notes: ov?.note ?? ev.notes,
+          isEditedLocally: Boolean(ov),
+          originalDay: ev.day,
+          originalStartTime: ev.startTime,
+          originalEndTime: ev.endTime,
+          originalVenue: ev.venue,
+        };
+      });
+
+    const personalEntries: TimelineEntry[] = userState.personalItems.map((p) => ({
+      id: p.id,
+      source: 'personal',
+      kind: p.kind,
+      title: p.title,
+      day: p.day,
+      startTime: p.startTime,
+      endTime: p.endTime,
+      venue: p.location || (p.kind === 'dining' ? 'Specialty Restaurant' : 'Shipwide'),
+      notes: p.notes,
+      isEditedLocally: false,
+    }));
+
+    return [...catalogEntries, ...personalEntries];
+  }, [catalog, userState.savedEventIds, userState.timeOverrides, userState.personalItems]);
+
+  const allClashes = useMemo(() => detectClashes(allTimelineItems), [allTimelineItems]);
+
+  const visibleTimelineItems = useMemo(() => {
+    const filtered =
+      timelineDay === 'all'
+        ? allTimelineItems
+        : allTimelineItems.filter((item) => item.day === timelineDay);
+    return sortTimelineItems(filtered, sortMode, userState.priorityOrder);
+  }, [allTimelineItems, timelineDay, sortMode, userState.priorityOrder]);
+
+  const navigateTo = (path: string) => {
+    window.history.pushState({}, '', path);
+    setIsAdminRoute(path.startsWith('/admin'));
+  };
+
+  const toggleSaveEvent = (eventId: string) => {
+    setUserState((prev) => {
+      const exists = prev.savedEventIds.includes(eventId);
+      const nextSaved = exists
+        ? prev.savedEventIds.filter((id) => id !== eventId)
+        : [...prev.savedEventIds, eventId];
+      const nextPriority = exists
+        ? prev.priorityOrder.filter((id) => id !== eventId)
+        : prev.priorityOrder.includes(eventId)
+          ? prev.priorityOrder
+          : [...prev.priorityOrder, eventId];
+      return {
+        ...prev,
+        savedEventIds: nextSaved,
+        priorityOrder: nextPriority,
+      };
+    });
+  };
+
+  const handleSaveOverride = (eventId: string, override: TimeOverride) => {
+    setUserState((prev) => ({
+      ...prev,
+      timeOverrides: { ...prev.timeOverrides, [eventId]: override },
+    }));
+    showToast('Saved local time edit on your device', 'success');
+  };
+
+  const handleRevertOverride = (eventId: string) => {
+    setUserState((prev) => {
+      const next = { ...prev.timeOverrides };
+      delete next[eventId];
+      return { ...prev, timeOverrides: next };
+    });
+    showToast('Reverted to original schedule time', 'info');
+  };
+
+  const handleSavePersonal = (item: PersonalItem) => {
+    setUserState((prev) => {
+      const exists = prev.personalItems.some((p) => p.id === item.id);
+      const nextPersonal = exists
+        ? prev.personalItems.map((p) => (p.id === item.id ? item : p))
+        : [...prev.personalItems, item];
+      const nextPriority = prev.priorityOrder.includes(item.id)
+        ? prev.priorityOrder
+        : [...prev.priorityOrder, item.id];
+      return {
+        ...prev,
+        personalItems: nextPersonal,
+        priorityOrder: nextPriority,
+      };
+    });
+    showToast(
+      item.kind === 'dining' ? 'Specialty dining saved' : 'Break / lunch saved',
+      'success',
+    );
+  };
+
+  const handleDeletePersonal = (id: string) => {
+    setUserState((prev) => ({
+      ...prev,
+      personalItems: prev.personalItems.filter((p) => p.id !== id),
+      priorityOrder: prev.priorityOrder.filter((pid) => pid !== id),
+    }));
+    showToast('Removed from timeline', 'info');
+  };
+
+  const handleMovePriority = (id: string, direction: 'up' | 'down') => {
+    const visibleIds = visibleTimelineItems.map((i) => i.id);
+    const idx = visibleIds.indexOf(id);
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= visibleIds.length) return;
+
+    const swapId = visibleIds[targetIdx];
+    setUserState((prev) => {
+      const order = [...prev.priorityOrder];
+      for (const vid of visibleIds) {
+        if (!order.includes(vid)) order.push(vid);
+      }
+      const posA = order.indexOf(id);
+      const posB = order.indexOf(swapId);
+      [order[posA], order[posB]] = [order[posB], order[posA]];
+      return { ...prev, priorityOrder: order };
+    });
+  };
+
+  const handleImportShare = (mode: 'merge' | 'replace') => {
+    if (!pendingShare) return;
+    setUserState((prev) => {
+      if (mode === 'replace') {
+        return {
+          version: 2,
+          cabinNumber: pendingShare.cabin ?? prev.cabinNumber,
+          savedEventIds: [...new Set(pendingShare.saved)],
+          priorityOrder: pendingShare.priority ?? [...new Set(pendingShare.saved)],
+          timeOverrides: pendingShare.overrides ?? {},
+          personalItems: pendingShare.personal ?? [],
+        };
+      }
+      const mergedSaved = [...new Set([...prev.savedEventIds, ...pendingShare.saved])];
+      const existingPersonalIds = new Set(prev.personalItems.map((p) => p.id));
+      const newPersonal = (pendingShare.personal ?? []).filter(
+        (p) => !existingPersonalIds.has(p.id),
+      );
+      return {
+        ...prev,
+        cabinNumber: pendingShare.cabin ?? prev.cabinNumber,
+        savedEventIds: mergedSaved,
+        priorityOrder: [
+          ...new Set([...prev.priorityOrder, ...(pendingShare.priority ?? pendingShare.saved)]),
+        ],
+        timeOverrides: { ...prev.timeOverrides, ...(pendingShare.overrides ?? {}) },
+        personalItems: [...prev.personalItems, ...newPersonal],
+      };
+    });
+    setPendingShare(null);
+    setActiveTab('timeline');
+    showToast('Shared schedule imported!', 'success');
+  };
+
+  const handlePurgeAll = async () => {
+    await purgeAllLocalData();
+    setUserState(createDefaultUserState());
+    showToast('All local data purged from this device', 'info');
+  };
+
+  const handleSaveCabin = (e: FormEvent) => {
+    e.preventDefault();
+    setUserState((prev) => ({ ...prev, cabinNumber: cabinDraft.trim() }));
+    setCabinModalOpen(false);
+    showToast(cabinDraft.trim() ? `Cabin ${cabinDraft.trim()} saved` : 'Cabin cleared', 'success');
+  };
+
+  if (loading && !catalog) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[var(--bg-void)] text-[var(--text-secondary)]">
+        <p className="text-sm font-bold animate-pulse">Loading My Set Saver…</p>
+      </div>
+    );
+  }
+
+  if (loadError && !catalog) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center bg-[var(--bg-void)]">
+        <h1 className="text-xl font-black text-white mb-2">Unable to load schedule</h1>
+        <p className="text-sm text-[var(--text-secondary)] mb-4">{loadError}</p>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-[var(--accent-pink)] text-white"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (!catalog) return null;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[var(--bg-void)] text-white">
+      <a href="#main-content" className="skip-link">
+        Skip to schedule
+      </a>
+
+      <Header
+        festivalName={catalog.festivalName}
+        shipName={catalog.shipName}
+        cabinNumber={userState.cabinNumber}
+        isOnline={isOnline}
+        isAdminRoute={isAdminRoute}
+        onOpenCabin={() => {
+          setCabinDraft(userState.cabinNumber);
+          setCabinModalOpen(true);
+        }}
+        onOpenShare={() => setShareModalOpen(true)}
+        onOpenWallpaper={() => setWallpaperModalOpen(true)}
+        onOpenPrivacy={() => setPrivacyModalOpen(true)}
+        onNavigateAdmin={() => navigateTo('/admin')}
+        onNavigateHome={() => navigateTo('/')}
+      />
+
+      <main id="main-content" tabIndex={-1} className="flex-1 max-w-4xl w-full mx-auto px-4 py-5 pb-24">
+        {isAdminRoute ? (
+          <AdminView
+            catalog={catalog}
+            onUpdateCatalog={(next) => {
+              setCatalog(next);
+              saveCachedCatalog(next);
+            }}
+          />
+        ) : (
+          <>
+            <RightNowBanner
+              days={catalog.days}
+              items={allTimelineItems}
+              priorityOrder={userState.priorityOrder}
+            />
+
+            {activeTab === 'lineup' && (
+              <LineupView
+                catalog={catalog}
+                selectedDay={selectedDay}
+                onSelectDay={setSelectedDay}
+                savedEventIds={userState.savedEventIds}
+                timeOverrides={userState.timeOverrides}
+                onToggleSave={toggleSaveEvent}
+                onEditTime={(evt) => setEditingEvent(evt)}
+              />
+            )}
+
+            {activeTab === 'timeline' && (
+              <TimelineView
+                catalog={catalog}
+                selectedDay={timelineDay}
+                onSelectDay={setTimelineDay}
+                sortMode={sortMode}
+                onChangeSortMode={setSortMode}
+                items={visibleTimelineItems}
+                clashes={allClashes}
+                priorityOrder={userState.priorityOrder}
+                onMovePriority={handleMovePriority}
+                onOpenAddPersonal={() => {
+                  setEditingPersonal(null);
+                  setPersonalModalOpen(true);
+                }}
+                onEditPersonal={(item) => {
+                  setEditingPersonal(item);
+                  setPersonalModalOpen(true);
+                }}
+                onDeletePersonal={handleDeletePersonal}
+                onEditCatalogTime={(evt) => setEditingEvent(evt)}
+                onRevertOverride={handleRevertOverride}
+                onRemoveSavedEvent={toggleSaveEvent}
+                personalItems={userState.personalItems}
+              />
+            )}
+
+            {activeTab === 'hours' && (
+              <ShipHoursView
+                catalog={catalog}
+                selectedDay={selectedDay}
+                onSelectDay={setSelectedDay}
+              />
+            )}
+          </>
+        )}
+      </main>
+
+      {/* Mobile-first Bottom Navigation */}
+      {!isAdminRoute && (
+        <nav
+          aria-label="Primary navigation"
+          className="fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-page)]/95 backdrop-blur-md"
+        >
+          <div className="max-w-4xl mx-auto grid grid-cols-3">
+            <button
+              type="button"
+              onClick={() => setActiveTab('lineup')}
+              className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-bold transition-colors ${
+                activeTab === 'lineup'
+                  ? 'text-[var(--accent-pink-hover)]'
+                  : 'text-[var(--text-muted)] hover:text-white'
+              }`}
+            >
+              <ListMusic className="w-5 h-5" aria-hidden="true" />
+              <span>Lineup</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('timeline')}
+              className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-bold transition-colors relative ${
+                activeTab === 'timeline'
+                  ? 'text-[var(--accent-pink-hover)]'
+                  : 'text-[var(--text-muted)] hover:text-white'
+              }`}
+            >
+              <div className="relative">
+                <CalendarDays className="w-5 h-5" aria-hidden="true" />
+                {allTimelineItems.length > 0 && (
+                  <span className="absolute -top-1.5 -right-2.5 px-1.5 py-0.2 rounded-full text-[10px] font-black bg-[var(--accent-pink)] text-white">
+                    {allTimelineItems.length}
+                  </span>
+                )}
+              </div>
+              <span>My Timeline</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('hours')}
+              className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-bold transition-colors ${
+                activeTab === 'hours'
+                  ? 'text-[var(--accent-pink-hover)]'
+                  : 'text-[var(--text-muted)] hover:text-white'
+              }`}
+            >
+              <Clock className="w-5 h-5" aria-hidden="true" />
+              <span>Ship Hours</span>
+            </button>
+          </div>
+        </nav>
+      )}
+
+      {/* Cabin Modal */}
+      <ModalDialog
+        open={cabinModalOpen}
+        onClose={() => setCabinModalOpen(false)}
+        title="Set Your Cabin Number"
+        maxWidthClass="w-full max-w-sm"
+      >
+        <form onSubmit={handleSaveCabin} className="space-y-4">
+          <p className="text-xs text-[var(--text-secondary)]">
+            Stored only on your device and printed on your Lock Screen wallpaper so you always know your room on {catalog.shipName}.
+          </p>
+          <div className="space-y-1.5">
+            <label htmlFor="cabin-input" className="block text-xs font-bold text-[var(--text-secondary)]">
+              Cabin Number
+            </label>
+            <input
+              id="cabin-input"
+              type="text"
+              autoFocus
+              maxLength={12}
+              value={cabinDraft}
+              onChange={(e) => setCabinDraft(e.target.value)}
+              placeholder="e.g. 11204"
+              className="w-full px-4 py-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-center text-2xl font-mono font-black tracking-widest text-white"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setCabinModalOpen(false)}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 rounded-xl text-xs font-extrabold bg-[var(--accent-pink)] text-white hover:bg-[var(--accent-pink-hover)]"
+            >
+              Save Cabin
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
+
+      <PersonalItemModal
+        open={personalModalOpen}
+        onClose={() => setPersonalModalOpen(false)}
+        days={catalog.days}
+        specialtyDiningOptions={catalog.specialtyDiningOptions}
+        defaultDay={timelineDay === 'all' ? selectedDay : timelineDay}
+        editingItem={editingPersonal}
+        onSave={handleSavePersonal}
+      />
+
+      <EditTimeModal
+        open={Boolean(editingEvent)}
+        onClose={() => setEditingEvent(null)}
+        event={editingEvent}
+        days={catalog.days}
+        venues={catalog.venues}
+        existingOverride={editingEvent ? userState.timeOverrides[editingEvent.id] : undefined}
+        onSaveOverride={handleSaveOverride}
+        onRevertOverride={handleRevertOverride}
+      />
+
+      <WallpaperModal
+        open={wallpaperModalOpen}
+        onClose={() => setWallpaperModalOpen(false)}
+        catalog={catalog}
+        defaultDay={activeTab === 'timeline' && timelineDay !== 'all' ? timelineDay : selectedDay}
+        allTimelineItems={allTimelineItems}
+        clashes={allClashes}
+        priorityOrder={userState.priorityOrder}
+        cabinNumber={userState.cabinNumber}
+      />
+
+      <ShareModal
+        open={shareModalOpen}
+        onClose={() => setShareModalOpen(false)}
+        userState={userState}
+        festivalName={catalog.festivalName}
+      />
+
+      <ImportShareModal
+        open={Boolean(pendingShare)}
+        payload={pendingShare}
+        onClose={() => setPendingShare(null)}
+        onImport={handleImportShare}
+      />
+
+      <DataPrivacyModal
+        open={privacyModalOpen}
+        onClose={() => setPrivacyModalOpen(false)}
+        userState={userState}
+        onPurgeAll={handlePurgeAll}
+      />
+    </div>
+  );
+}

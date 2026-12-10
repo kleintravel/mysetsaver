@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mysetsaver",
+  "compatibility_date": "2026-12-10",
+  "pages_build_output_dir": "dist",
+  "kv_namespaces": [
+    {
+      "binding": "SCHEDULE_KV",
+      "id": "358c23b3952549379534771ecb09366a"
+    }
+  ]
+}

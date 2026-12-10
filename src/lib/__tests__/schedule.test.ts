@@ -1,0 +1,231 @@
+import { describe, expect, it, beforeEach } from 'vitest';
+import {
+  computeOverlapMinutes,
+  detectClashes,
+  formatTime12h,
+  getFestivalClock,
+  getNowAndNextStatus,
+  sortTimelineItems,
+  toFestivalMinutes,
+} from '../time';
+import { decodeShareParam, encodeShareUrl } from '../share';
+import {
+  createDefaultUserState,
+  getStorageBreakdown,
+  loadUserState,
+  purgeAllLocalData,
+  saveUserState,
+} from '../storage';
+import type { TimelineEntry } from '../../types/schedule';
+
+describe('time & clash engine', () => {
+  it('sorts late-night sets after midnight on the same festival day', () => {
+    expect(toFestivalMinutes('23:45')).toBe(23 * 60 + 45);
+    expect(toFestivalMinutes('00:30')).toBe(24 * 60 + 30);
+    expect(toFestivalMinutes('00:30')).toBeGreaterThan(toFestivalMinutes('23:45'));
+  });
+
+  it('formats 24h time to 12h ship clock', () => {
+    expect(formatTime12h('00:30')).toBe('12:30 AM');
+    expect(formatTime12h('15:05')).toBe('3:05 PM');
+  });
+
+  it('detects overlapping sets and calculates exact overlap minutes', () => {
+    expect(computeOverlapMinutes('21:00', '22:15', '21:30', '22:30')).toBe(45);
+    expect(computeOverlapMinutes('17:00', '18:00', '18:00', '19:00')).toBe(0);
+
+    const items: TimelineEntry[] = [
+      {
+        id: 'a',
+        source: 'catalog',
+        kind: 'music',
+        title: 'The Used',
+        day: '2026-01-23',
+        startTime: '21:00',
+        endTime: '22:15',
+        venue: 'Joy Theater',
+        isEditedLocally: false,
+      },
+      {
+        id: 'b',
+        source: 'catalog',
+        kind: 'music',
+        title: 'Hawthorne Heights',
+        day: '2026-01-23',
+        startTime: '21:30',
+        endTime: '22:30',
+        venue: 'The Cavern Club',
+        isEditedLocally: false,
+      },
+    ];
+
+    const clashes = detectClashes(items);
+    expect(clashes['a']).toHaveLength(1);
+    expect(clashes['a'][0].overlapMinutes).toBe(45);
+    expect(clashes['b'][0].withTitle).toBe('The Used');
+  });
+
+  it('sorts by priority order when priority mode is active', () => {
+    const items: TimelineEntry[] = [
+      {
+        id: 'a',
+        source: 'catalog',
+        kind: 'music',
+        title: 'Band A',
+        day: '2026-01-23',
+        startTime: '20:00',
+        endTime: '21:00',
+        venue: 'Pool Deck',
+        isEditedLocally: false,
+      },
+      {
+        id: 'b',
+        source: 'personal',
+        kind: 'dining',
+        title: "Cagney's Steakhouse",
+        day: '2026-01-23',
+        startTime: '20:15',
+        endTime: '21:30',
+        venue: 'Deck 8',
+        isEditedLocally: false,
+      },
+    ];
+
+    const sorted = sortTimelineItems(items, 'priority', ['b', 'a']);
+    expect(sorted.map((i) => i.id)).toEqual(['b', 'a']);
+  });
+
+  it('computes festival clock with after-midnight rollover and now/next status', () => {
+    const lateNight = new Date(2026, 0, 24, 0, 30, 0); // 12:30 AM on Jan 24 -> festival day Jan 23
+    const clock = getFestivalClock(lateNight);
+    expect(clock.festivalDate).toBe('2026-01-23');
+    expect(clock.festivalMinutes).toBe(24 * 60 + 30);
+
+    const items: TimelineEntry[] = [
+      {
+        id: 'set-1',
+        source: 'catalog',
+        kind: 'music',
+        title: 'The Used',
+        day: '2026-01-23',
+        startTime: '21:00',
+        endTime: '22:15',
+        venue: 'Joy Theater',
+        isEditedLocally: false,
+      },
+      {
+        id: 'set-2',
+        source: 'catalog',
+        kind: 'music',
+        title: 'Hawthorne Heights',
+        day: '2026-01-23',
+        startTime: '21:30',
+        endTime: '22:30',
+        venue: 'The Cavern Club',
+        isEditedLocally: false,
+      },
+      {
+        id: 'set-3',
+        source: 'catalog',
+        kind: 'music',
+        title: 'Taking Back Sunday',
+        day: '2026-01-23',
+        startTime: '23:45',
+        endTime: '01:00',
+        venue: 'Pool Deck',
+        isEditedLocally: false,
+      },
+    ];
+
+    const status = getNowAndNextStatus(
+      items,
+      ['set-2', 'set-1', 'set-3'],
+      new Date(2026, 0, 23, 21, 45, 0),
+    );
+    expect(status.nowItems.map((n) => n.item.id)).toEqual(['set-2', 'set-1']);
+    expect(status.nowItems[0].minutesRemaining).toBe(45);
+    expect(status.nextItems[0].item.id).toBe('set-3');
+    expect(status.nextItems[0].minutesUntil).toBe(120);
+    expect(status.nextItems[0].isSameDay).toBe(true);
+  });
+});
+
+describe('share link encoding and decoding', () => {
+  it('round-trips valid schedule payloads and rejects malformed input', () => {
+    const state = {
+      ...createDefaultUserState(),
+      cabinNumber: '11204',
+      savedEventIds: ['evt-101', 'evt-203'],
+      personalItems: [
+        {
+          id: 'p-1',
+          kind: 'dining' as const,
+          title: 'Le Bistro',
+          day: '2026-01-23',
+          startTime: '19:00',
+          endTime: '20:30',
+        },
+      ],
+    };
+
+    const url = encodeShareUrl(
+      state,
+      { includePersonal: true, includeOverrides: true, includeCabin: false },
+      'https://mysetsaver.com',
+    );
+    const param = new URL(url).searchParams.get('share')!;
+    const decoded = decodeShareParam(param);
+    expect(decoded.ok).toBe(true);
+    if (decoded.ok) {
+      expect(decoded.payload.saved).toEqual(['evt-101', 'evt-203']);
+      expect(decoded.payload.personal).toHaveLength(1);
+      expect(decoded.payload.cabin).toBeUndefined();
+    }
+
+    const bad = decodeShareParam('not-valid-lz');
+    expect(bad.ok).toBe(false);
+  });
+});
+
+describe('local storage & purge', () => {
+  beforeEach(async () => {
+    const store = new Map<string, string>();
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        get length() {
+          return store.size;
+        },
+        key: (i: number) => Array.from(store.keys())[i] ?? null,
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+        clear: () => {
+          store.clear();
+        },
+      },
+    });
+    await purgeAllLocalData();
+  });
+
+  it('persists, reports breakdown, and purges all local data', async () => {
+    const state = {
+      ...createDefaultUserState(),
+      cabinNumber: '9102',
+      savedEventIds: ['evt-101'],
+    };
+    saveUserState(state);
+
+    expect(loadUserState().cabinNumber).toBe('9102');
+    const breakdown = getStorageBreakdown();
+    expect(breakdown.userBytes).toBeGreaterThan(0);
+
+    await purgeAllLocalData();
+    expect(loadUserState().cabinNumber).toBe('');
+    expect(getStorageBreakdown().totalBytes).toBe(0);
+  });
+});
