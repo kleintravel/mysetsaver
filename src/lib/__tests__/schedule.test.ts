@@ -11,7 +11,7 @@ import {
   toFestivalMinutes,
 } from '../time';
 import { generateIcsCalendar } from '../calendar';
-import { findVenueSpot, getElevatorTip, parseCabinDeck } from '../shipMap';
+import { findVenueSpot, getElevatorTip, getShipDirections, parseCabinDeck } from '../shipMap';
 import { decodeShareParam, encodeShareUrl } from '../share';
 import {
   createDefaultUserState,
@@ -400,5 +400,10 @@ describe('cruise tight walks & offline ICS calendar', () => {
     expect(theater?.zone).toBe('FWD');
     expect(getElevatorTip('FWD', 11, 7)).toContain('Forward');
     expect(getElevatorTip('FWD', 11, 7)).toContain('down 4 decks');
+
+    const spice = findVenueSpot('Spice H2O')!;
+    const dirs = getShipDirections({ deck: 7, zone: 'FWD', label: 'Joy Theater' }, spice);
+    expect(dirs.headline).toContain('UP 10 decks');
+    expect(dirs.steps.some((s) => s.includes('Walk Aft'))).toBe(true);
   });
 });

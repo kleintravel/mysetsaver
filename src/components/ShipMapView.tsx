@@ -1,13 +1,24 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Compass, ExternalLink, MapPin, Navigation, Utensils, Music, Info } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  Compass,
+  ExternalLink,
+  Info,
+  MapPin,
+  Music,
+  Navigation,
+  Utensils,
+} from 'lucide-react';
 import { formatTimeRange, toFestivalMinutes } from '../lib/time';
 import {
   findVenueSpot,
-  getElevatorTip,
+  getShipDirections,
   JOY_DECKS,
   JOY_SPOTS,
   parseCabinDeck,
+  type ShipOrigin,
   type ShipSpot,
+  type ShipZone,
 } from '../lib/shipMap';
 import type { FestivalCatalog } from '../types/schedule';
 
@@ -17,13 +28,26 @@ interface ShipMapViewProps {
   initialVenue?: string | null;
 }
 
+const DECK_NUMBERS = [19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5];
+
 export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewProps) {
+  const cabinDeck = useMemo(() => parseCabinDeck(cabinNumber), [cabinNumber]);
+  const detailRef = useRef<HTMLDivElement>(null);
+  const decksRef = useRef<HTMLDivElement>(null);
+
   const [selectedSpotId, setSelectedSpotId] = useState<string>(() => {
     if (initialVenue) {
       return findVenueSpot(initialVenue)?.id ?? 'pool-deck';
     }
     return 'pool-deck';
   });
+
+  const [originMode, setOriginMode] = useState<string>(() =>
+    cabinDeck ? '__cabin__' : '__custom__',
+  );
+  const [customDeck, setCustomDeck] = useState<number>(cabinDeck ?? 6);
+  const [customZone, setCustomZone] = useState<ShipZone>('MID');
+  const [justUpdated, setJustUpdated] = useState(false);
 
   useEffect(() => {
     if (initialVenue) {
@@ -37,7 +61,25 @@ export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewP
     [selectedSpotId],
   );
 
-  const cabinDeck = useMemo(() => parseCabinDeck(cabinNumber), [cabinNumber]);
+  const origin: ShipOrigin | null = useMemo(() => {
+    if (originMode === '__cabin__' && cabinDeck) {
+      return { deck: cabinDeck, label: `Your Cabin (Deck ${cabinDeck})` };
+    }
+    if (originMode === '__custom__') {
+      return { deck: customDeck, zone: customZone, label: `Deck ${customDeck}, ${customZone}` };
+    }
+    const venueSpot = JOY_SPOTS.find((s) => s.id === originMode);
+    if (venueSpot) {
+      return { deck: venueSpot.deck, zone: venueSpot.zone, label: venueSpot.name };
+    }
+    return null;
+  }, [originMode, cabinDeck, customDeck, customZone]);
+
+  const directions = useMemo(
+    () => getShipDirections(origin, selectedSpot),
+    [origin, selectedSpot],
+  );
+
   const dayMap = useMemo(
     () => new Map(catalog.days.map((d) => [d.date, d.shortLabel])),
     [catalog.days],
@@ -58,6 +100,13 @@ export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewP
       .slice(0, 5);
   }, [catalog.events, selectedSpot]);
 
+  const handleSelectSpot = (spotId: string) => {
+    setSelectedSpotId(spotId);
+    setJustUpdated(true);
+    setTimeout(() => setJustUpdated(false), 1600);
+    detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return (
     <section aria-label="Norwegian Joy Ship Map" className="space-y-4">
       {/* Stylized Cross-Section Header */}
@@ -69,7 +118,7 @@ export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewP
               <span>Norwegian Joy — Festival Ship Map</span>
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Tap any venue below to see deck, elevator bank &amp; schedule (100% offline).
+              Set where you are now, then tap any venue below for directions (100% offline).
             </p>
           </div>
           {cabinDeck && (
@@ -105,10 +154,92 @@ export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewP
         </svg>
       </div>
 
-      {/* Selected Venue Detail Card */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#154b44] to-[var(--bg-card)] border border-[var(--accent-mint)]/60 p-4 space-y-2.5 shadow-lg">
+      {/* Where Am I Now + Directions Card */}
+      <div
+        ref={detailRef}
+        className={`scroll-mt-20 rounded-2xl bg-gradient-to-br from-[#154b44] to-[var(--bg-card)] border p-4 space-y-3 shadow-lg transition-all ${
+          justUpdated
+            ? 'border-[var(--accent-pink)] ring-2 ring-[var(--accent-pink)]/60'
+            : 'border-[var(--accent-mint)]/60'
+        }`}
+      >
+        {/* Origin Picker */}
+        <div className="rounded-xl bg-[var(--bg-void)]/70 border border-[var(--border-subtle)] p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="ship-origin" className="text-[11px] font-black uppercase tracking-wider text-[var(--accent-mint)]">
+              Where are you right now?
+            </label>
+            <button
+              type="button"
+              onClick={() => decksRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--text-secondary)] hover:text-white"
+            >
+              <span>Browse Decks</span>
+              <ArrowDown className="w-3 h-3" aria-hidden="true" />
+            </button>
+          </div>
+
+          <select
+            id="ship-origin"
+            value={originMode}
+            onChange={(e) => setOriginMode(e.target.value)}
+            className="w-full px-3 py-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-xs font-bold text-white"
+          >
+            {cabinDeck && <option value="__cabin__">My Cabin (Deck {cabinDeck})</option>}
+            <option value="__custom__">Custom Deck &amp; Location (FWD / MID / AFT)</option>
+            <optgroup label="Current Venue">
+              {JOY_SPOTS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} (Deck {s.deck}, {s.zone})
+                </option>
+              ))}
+            </optgroup>
+          </select>
+
+          {originMode === '__custom__' && (
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <select
+                aria-label="Current deck"
+                value={customDeck}
+                onChange={(e) => setCustomDeck(Number(e.target.value))}
+                className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-subtle)] text-xs text-white"
+              >
+                {DECK_NUMBERS.map((d) => (
+                  <option key={d} value={d}>
+                    Deck {d}
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-3 gap-1 rounded-lg bg-[var(--bg-card)] p-0.5 border border-[var(--border-subtle)]">
+                {(['FWD', 'MID', 'AFT'] as const).map((z) => (
+                  <button
+                    key={z}
+                    type="button"
+                    onClick={() => setCustomZone(z)}
+                    className={`py-1 rounded-md text-[11px] font-extrabold transition-colors ${
+                      customZone === z
+                        ? 'bg-[var(--accent-mint)] text-[var(--bg-void)]'
+                        : 'text-[var(--text-secondary)] hover:text-white'
+                    }`}
+                  >
+                    {z}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Destination & Route */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-lg font-black text-white">{selectedSpot.name}</h3>
+          <div className="flex items-center gap-2">
+            <h3 className="text-lg font-black text-white">{selectedSpot.name}</h3>
+            {justUpdated && (
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase bg-[var(--accent-pink)] text-white">
+                Updated
+              </span>
+            )}
+          </div>
           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-black bg-[var(--bg-void)] text-[var(--accent-mint)]">
             <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
             Deck {selectedSpot.deck}, {selectedSpot.zone}
@@ -117,9 +248,16 @@ export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewP
 
         <p className="text-xs text-[var(--text-secondary)]">{selectedSpot.description}</p>
 
-        <div className="rounded-xl bg-[var(--bg-void)]/60 border border-[var(--border-subtle)] px-3 py-2 text-xs text-[var(--accent-gold)] flex items-center gap-2 font-semibold">
-          <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>{getElevatorTip(selectedSpot.zone, cabinDeck, selectedSpot.deck)}</span>
+        <div className="rounded-xl bg-[var(--bg-void)]/65 border border-[var(--border-subtle)] p-3 space-y-1.5">
+          <div className="flex items-center gap-2 text-xs font-extrabold text-[var(--accent-gold)]">
+            <Navigation className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{directions.headline}</span>
+          </div>
+          <ul className="space-y-1 text-xs text-[var(--text-secondary)] pl-5 list-disc">
+            {directions.steps.map((step, idx) => (
+              <li key={idx}>{step}</li>
+            ))}
+          </ul>
         </div>
 
         {upcomingAtVenue.length > 0 && (
@@ -145,7 +283,7 @@ export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewP
       </div>
 
       {/* Deck-by-Deck Interactive Grid */}
-      <div className="space-y-3">
+      <div ref={decksRef} className="scroll-mt-20 space-y-3">
         {JOY_DECKS.map((d) => {
           const isCabinDeck = cabinDeck === d.deck;
           return (
@@ -185,7 +323,7 @@ export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewP
                             <button
                               key={spot.id}
                               type="button"
-                              onClick={() => setSelectedSpotId(spot.id)}
+                              onClick={() => handleSelectSpot(spot.id)}
                               className={`w-full text-left px-2 py-1.5 rounded-xl text-[11px] font-bold border transition-all flex items-center gap-1 ${
                                 active
                                   ? 'bg-[var(--accent-pink)] border-[var(--accent-pink)] text-white shadow-md'

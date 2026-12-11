@@ -221,3 +221,72 @@ export function getElevatorTip(
   const dir = diff > 0 ? `up ${diff}` : `down ${Math.abs(diff)}`;
   return `${bank} • Go ${dir} ${Math.abs(diff) === 1 ? 'deck' : 'decks'} from your cabin (Deck ${cabinDeck})`;
 }
+
+export interface ShipOrigin {
+  deck: number;
+  zone?: ShipZone;
+  label?: string;
+}
+
+export interface ShipDirections {
+  headline: string;
+  steps: string[];
+}
+
+export function getShipDirections(
+  from: ShipOrigin | null,
+  to: ShipSpot,
+): ShipDirections {
+  if (!from) {
+    return {
+      headline: `Head to Deck ${to.deck}, ${to.zone}`,
+      steps: [getElevatorTip(to.zone, null, to.deck)],
+    };
+  }
+
+  const diff = to.deck - from.deck;
+  const deckWord = Math.abs(diff) === 1 ? 'deck' : 'decks';
+  const deckMove =
+    diff === 0
+      ? `Stay on Deck ${to.deck}`
+      : diff > 0
+        ? `Go UP ${diff} ${deckWord} (Deck ${from.deck} → Deck ${to.deck})`
+        : `Go DOWN ${Math.abs(diff)} ${deckWord} (Deck ${from.deck} → Deck ${to.deck})`;
+
+  const steps: string[] = [];
+
+  if (diff === 0) {
+    steps.push(`No elevator needed — you're already on Deck ${to.deck}.`);
+  } else {
+    const bank =
+      to.zone === 'FWD'
+        ? 'Take the Forward (FWD) elevators or stairs'
+        : to.zone === 'AFT'
+          ? 'Take the Aft (AFT) elevators or stairs'
+          : from.zone === 'FWD'
+            ? 'Take the Forward (FWD) elevators or stairs'
+            : from.zone === 'AFT'
+              ? 'Take the Aft (AFT) elevators or stairs'
+              : 'Take either Forward or Aft elevators';
+    steps.push(`${bank} ${diff > 0 ? 'up' : 'down'} ${Math.abs(diff)} ${deckWord} to Deck ${to.deck}.`);
+  }
+
+  if (from.zone && from.zone !== to.zone) {
+    const walkText =
+      to.zone === 'FWD'
+        ? `Walk Forward (toward the bow) to ${to.name}.`
+        : to.zone === 'AFT'
+          ? `Walk Aft (toward the stern) to ${to.name}.`
+          : from.zone === 'FWD'
+            ? `Walk Aft toward Midship to ${to.name}.`
+            : `Walk Forward toward Midship to ${to.name}.`;
+    steps.push(walkText);
+  } else if (from.zone && from.zone === to.zone) {
+    steps.push(`Stay ${to.zone === 'MID' ? 'Midship' : to.zone} — ${to.name} is right nearby.`);
+  }
+
+  return {
+    headline: deckMove,
+    steps,
+  };
+}
