@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Clock, Compass, MapPin, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, Clock, Compass, MapPin, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { formatTimeRange, getNowAndNextStatus } from '../lib/time';
 import type { FestivalDay, TimelineEntry } from '../types/schedule';
 
@@ -9,6 +9,7 @@ interface RightNowBannerProps {
   priorityOrder: string[];
   shipTimeOffsetHours: number;
   onChangeShipTimeOffset: (offset: number) => void;
+  onOpenVenueOnMap: (venue: string) => void;
 }
 
 function formatCountdown(minutes: number): string {
@@ -24,6 +25,7 @@ export function RightNowBanner({
   priorityOrder,
   shipTimeOffsetHours,
   onChangeShipTimeOffset,
+  onOpenVenueOnMap,
 }: RightNowBannerProps) {
   const [liveNow, setLiveNow] = useState(() => new Date());
   const [simOpen, setSimOpen] = useState(false);
@@ -191,6 +193,14 @@ export function RightNowBanner({
                   ({formatTimeRange(primaryNow.item.startTime, primaryNow.item.endTime)})
                 </span>
               </div>
+              <button
+                type="button"
+                onClick={() => onOpenVenueOnMap(primaryNow.item.venue)}
+                className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[var(--accent-mint)] hover:underline"
+              >
+                <span>Directions to {primaryNow.item.venue}</span>
+                <ArrowRight className="w-3 h-3" aria-hidden="true" />
+              </button>
               {backupNow.length > 0 && (
                 <p className="text-[11px] text-[var(--accent-gold)] pt-1">
                   Also on now ({backupNow.length} backup): {backupNow.map((b) => `${b.item.title} @ ${b.item.venue}`).join(', ')}
@@ -229,11 +239,17 @@ export function RightNowBanner({
                 <span className="font-mono font-bold text-[var(--accent-mint)]">
                   {formatTimeRange(primaryNext.item.startTime, primaryNext.item.endTime)}
                 </span>
-                <span className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onOpenVenueOnMap(primaryNext.item.venue)}
+                  className="inline-flex items-center gap-1 hover:text-[var(--accent-mint)] hover:underline"
+                >
                   <MapPin className="w-3 h-3 text-[var(--text-muted)]" aria-hidden="true" />
-                  {primaryNext.item.venue}
-                  {primaryNext.item.venueLocation ? ` (${primaryNext.item.venueLocation})` : ''}
-                </span>
+                  <span>
+                    {primaryNext.item.venue}
+                    {primaryNext.item.venueLocation ? ` (${primaryNext.item.venueLocation})` : ''}
+                  </span>
+                </button>
               </div>
               {status.nextItems.length > 1 && (
                 <p className="text-[11px] text-[var(--text-muted)]">

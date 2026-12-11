@@ -2,9 +2,12 @@ import {
   Anchor,
   BedDouble,
   Database,
+  HelpCircle,
   ImageDown,
+  Moon,
   Share2,
   ShieldCheck,
+  Sun,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -15,6 +18,9 @@ interface HeaderProps {
   cabinNumber: string;
   isOnline: boolean;
   isAdminRoute: boolean;
+  sunlightMode: boolean;
+  onToggleSunlight: () => void;
+  onOpenHelp: () => void;
   onOpenCabin: () => void;
   onOpenShare: () => void;
   onOpenWallpaper: () => void;
@@ -29,6 +35,9 @@ export function Header({
   cabinNumber,
   isOnline,
   isAdminRoute,
+  sunlightMode,
+  onToggleSunlight,
+  onOpenHelp,
   onOpenCabin,
   onOpenShare,
   onOpenWallpaper,
@@ -122,6 +131,31 @@ export function Header({
                 className="inline-flex items-center justify-center p-2 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-white transition-colors"
               >
                 <Database className="w-4 h-4" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleSunlight}
+                aria-pressed={sunlightMode}
+                title={sunlightMode ? 'Switch to Dark Mode' : 'Switch to Pool Deck Sunlight Mode'}
+                aria-label={sunlightMode ? 'Switch to dark mode' : 'Switch to sunlight mode'}
+                className="inline-flex items-center justify-center p-2 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--accent-gold)] hover:bg-[var(--bg-card-hover)] transition-colors"
+              >
+                {sunlightMode ? (
+                  <Moon className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Sun className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenHelp}
+                title="Quick Cruise Guide"
+                aria-label="Quick cruise guide"
+                className="inline-flex items-center justify-center p-2 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-white transition-colors"
+              >
+                <HelpCircle className="w-4 h-4" aria-hidden="true" />
               </button>
             </>
           )}

@@ -7,12 +7,13 @@ import {
   getConflictRankMap,
   getFestivalClock,
   getNowAndNextStatus,
+  isDailyHourOpenNow,
   sortTimelineItems,
   toFestivalMinutes,
 } from '../time';
 import { generateIcsCalendar } from '../calendar';
 import { findVenueSpot, getElevatorTip, getShipDirections, parseCabinDeck } from '../shipMap';
-import { decodeShareParam, encodeShareUrl } from '../share';
+import { decodeShareParam, encodeShareUrl, formatPlainTextSchedule } from '../share';
 import {
   createDefaultUserState,
   getStorageBreakdown,
@@ -405,5 +406,48 @@ describe('cruise tight walks & offline ICS calendar', () => {
     const dirs = getShipDirections({ deck: 7, zone: 'FWD', label: 'Joy Theater' }, spice);
     expect(dirs.headline).toContain('UP 10 decks');
     expect(dirs.steps.some((s) => s.includes('Walk Aft'))).toBe(true);
+  });
+
+  it('checks Open Now on daily ship hours and formats plain-text schedule', () => {
+    const merch = {
+      id: 'hr-1-merch',
+      day: '2027-01-22',
+      category: 'merch' as const,
+      title: 'Merch Store Hours',
+      startTime: '20:00',
+      endTime: '22:00',
+      location: 'Observation Lounge, Deck 15, FWD',
+    };
+    expect(isDailyHourOpenNow(merch, new Date(2027, 0, 22, 20, 30, 0))).toBe(true);
+    expect(isDailyHourOpenNow(merch, new Date(2027, 0, 22, 22, 15, 0))).toBe(false);
+
+    const text = formatPlainTextSchedule(
+      [
+        {
+          id: 'evt-1',
+          source: 'catalog',
+          kind: 'music',
+          title: 'Yellowcard',
+          day: '2027-01-22',
+          startTime: '22:15',
+          endTime: '23:30',
+          venue: 'Pool Deck',
+          venueLocation: 'Deck 16, MID',
+          isEditedLocally: false,
+        },
+      ],
+      [
+        {
+          id: 'day-1',
+          date: '2027-01-22',
+          label: 'Fri, Jan 22 — Miami, FL',
+          shortLabel: 'Fri 1/22',
+          portStatus: 'Miami',
+        },
+      ],
+      "Emo's Not Dead Cruise 2027",
+    );
+    expect(text).toContain('Fri, Jan 22 — Miami, FL');
+    expect(text).toContain('Yellowcard @ Pool Deck (Deck 16, MID)');
   });
 });

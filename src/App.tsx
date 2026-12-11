@@ -4,6 +4,7 @@ import { AdminView } from './components/AdminView';
 import { DataPrivacyModal } from './components/DataPrivacyModal';
 import { EditTimeModal } from './components/EditTimeModal';
 import { Header } from './components/Header';
+import { HelpModal } from './components/HelpModal';
 import { ImportShareModal } from './components/ImportShareModal';
 import { InstallBanner } from './components/InstallBanner';
 import { LineupView } from './components/LineupView';
@@ -67,7 +68,17 @@ export default function App() {
   const [wallpaperModalOpen, setWallpaperModalOpen] = useState(false);
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [helpModalOpen, setHelpModalOpen] = useState(false);
   const [pendingShare, setPendingShare] = useState<SharePayload | null>(null);
+
+  // Sync Sunlight Mode theme attribute on <html>
+  useEffect(() => {
+    if (userState.sunlightMode) {
+      document.documentElement.dataset.theme = 'sunlight';
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+  }, [userState.sunlightMode]);
 
   // Persist user state locally on every change
   useEffect(() => {
@@ -229,6 +240,8 @@ export default function App() {
   };
 
   const toggleSaveEvent = (eventId: string) => {
+    const wasSaved = userState.savedEventIds.includes(eventId);
+    const evtTitle = catalog?.events.find((e) => e.id === eventId)?.title ?? 'Set';
     setUserState((prev) => {
       const exists = prev.savedEventIds.includes(eventId);
       const nextSaved = exists
@@ -245,6 +258,18 @@ export default function App() {
         priorityOrder: nextPriority,
       };
     });
+    if (wasSaved) {
+      showToast(`Removed ${evtTitle}`, 'info', {
+        label: 'Undo',
+        onClick: () =>
+          setUserState((prev) => ({
+            ...prev,
+            savedEventIds: prev.savedEventIds.includes(eventId)
+              ? prev.savedEventIds
+              : [...prev.savedEventIds, eventId],
+          })),
+      });
+    }
   };
 
   const handleSaveOverride = (eventId: string, override: TimeOverride) => {
@@ -290,12 +315,28 @@ export default function App() {
   };
 
   const handleDeletePersonal = (id: string) => {
+    const removed = userState.personalItems.find((p) => p.id === id);
     setUserState((prev) => ({
       ...prev,
       personalItems: prev.personalItems.filter((p) => p.id !== id),
       priorityOrder: prev.priorityOrder.filter((pid) => pid !== id),
     }));
-    showToast('Removed from timeline', 'info');
+    showToast(
+      removed ? `Deleted ${removed.title}` : 'Removed from timeline',
+      'info',
+      removed
+        ? {
+            label: 'Undo',
+            onClick: () =>
+              setUserState((prev) => ({
+                ...prev,
+                personalItems: prev.personalItems.some((p) => p.id === removed.id)
+                  ? prev.personalItems
+                  : [...prev.personalItems, removed],
+              })),
+          }
+        : undefined,
+    );
   };
 
   const handlePromoteConflictPick = (id: string, peerIds: string[]) => {
@@ -463,6 +504,11 @@ export default function App() {
         cabinNumber={userState.cabinNumber}
         isOnline={isOnline}
         isAdminRoute={isAdminRoute}
+        sunlightMode={Boolean(userState.sunlightMode)}
+        onToggleSunlight={() =>
+          setUserState((prev) => ({ ...prev, sunlightMode: !prev.sunlightMode }))
+        }
+        onOpenHelp={() => setHelpModalOpen(true)}
         onOpenCabin={() => {
           setCabinDraft(userState.cabinNumber);
           setMusterDraft(userState.musterStation ?? '');
@@ -510,6 +556,7 @@ export default function App() {
               onChangeShipTimeOffset={(offset) =>
                 setUserState((prev) => ({ ...prev, shipTimeOffsetHours: offset }))
               }
+              onOpenVenueOnMap={openVenueOnMap}
             />
 
             {activeTab === 'lineup' && (
@@ -566,6 +613,7 @@ export default function App() {
                 catalog={catalog}
                 selectedDay={selectedDay}
                 onSelectDay={setSelectedDay}
+                shipTimeOffsetHours={userState.shipTimeOffsetHours ?? 0}
               />
             )}
 
@@ -758,7 +806,11 @@ export default function App() {
         onClose={() => setShareModalOpen(false)}
         userState={userState}
         festivalName={catalog.festivalName}
+        allTimelineItems={allTimelineItems}
+        days={catalog.days}
       />
+
+      <HelpModal open={helpModalOpen} onClose={() => setHelpModalOpen(false)} />
 
       <ImportShareModal
         open={Boolean(pendingShare)}

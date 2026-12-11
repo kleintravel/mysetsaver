@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, Copy, Mail, MessageCircle, Share2, Smartphone } from 'lucide-react';
+import { Check, Copy, FileText, Mail, MessageCircle, Share2, Smartphone } from 'lucide-react';
 import { ModalDialog } from './ModalDialog';
-import { buildSocialShareLinks, encodeShareUrl } from '../lib/share';
-import type { UserLocalState } from '../types/schedule';
+import { buildSocialShareLinks, encodeShareUrl, formatPlainTextSchedule } from '../lib/share';
+import type { FestivalDay, TimelineEntry, UserLocalState } from '../types/schedule';
 
 interface ShareModalProps {
   open: boolean;
   onClose: () => void;
   userState: UserLocalState;
   festivalName: string;
+  allTimelineItems: TimelineEntry[];
+  days: FestivalDay[];
 }
 
 export function ShareModal({
@@ -17,12 +19,15 @@ export function ShareModal({
   onClose,
   userState,
   festivalName,
+  allTimelineItems,
+  days,
 }: ShareModalProps) {
   const [includePersonal, setIncludePersonal] = useState(true);
   const [includeOverrides, setIncludeOverrides] = useState(true);
   const [includeCabin, setIncludeCabin] = useState(false);
   const [qrSvg, setQrSvg] = useState('');
   const [copied, setCopied] = useState(false);
+  const [copiedText, setCopiedText] = useState(false);
 
   const shareUrl = useMemo(
     () =>
@@ -66,6 +71,17 @@ export function ShareModal({
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Fallback ignored
+    }
+  };
+
+  const handleCopyText = async () => {
+    try {
+      const text = formatPlainTextSchedule(allTimelineItems, days, festivalName);
+      await navigator.clipboard.writeText(text);
+      setCopiedText(true);
+      setTimeout(() => setCopiedText(false), 2000);
     } catch {
       // Fallback ignored
     }
@@ -154,6 +170,15 @@ export function ShareModal({
             <span>Share Sheet</span>
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={handleCopyText}
+          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-white hover:bg-[var(--bg-card-hover)]"
+        >
+          {copiedText ? <Check className="w-4 h-4 text-[var(--accent-mint)]" aria-hidden="true" /> : <FileText className="w-4 h-4 text-[var(--accent-gold)]" aria-hidden="true" />}
+          <span>{copiedText ? 'Copied Plain-Text Schedule!' : 'Copy Schedule as Plain Text (for Group Chats)'}</span>
+        </button>
 
         <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 pt-1">
           <a

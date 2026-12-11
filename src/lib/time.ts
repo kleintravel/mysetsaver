@@ -1,4 +1,4 @@
-import type { ClashInfo, TimelineEntry } from '../types/schedule';
+import type { ClashInfo, DailyHourItem, TimelineEntry } from '../types/schedule';
 
 /**
  * Converts HH:mm to festival-day minutes.
@@ -358,4 +358,17 @@ export function detectTightWalks(items: TimelineEntry[]): Record<string, TightWa
   }
 
   return result;
+}
+
+export function isDailyHourOpenNow(
+  hour: DailyHourItem,
+  now: Date = new Date(),
+  offsetHours = 0,
+): boolean {
+  const clock = getFestivalClock(now, offsetHours);
+  if (hour.day !== clock.festivalDate) return false;
+  const startMin = toFestivalMinutes(hour.startTime);
+  let endMin = toFestivalMinutes(hour.endTime);
+  if (endMin <= startMin) endMin += 24 * 60;
+  return clock.festivalMinutes >= startMin && clock.festivalMinutes < endMin;
 }

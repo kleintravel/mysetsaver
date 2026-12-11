@@ -109,6 +109,7 @@ export const UserLocalStateSchema = z.object({
   shipTimeOffsetHours: z.number().int().min(-3).max(3).optional(),
   dismissedInstallPrompt: z.boolean().optional(),
   autographPicks: z.record(z.string(), z.array(z.string())).optional(),
+  sunlightMode: z.boolean().optional(),
 });
 
 export type CrewMember = z.infer<typeof CrewMemberSchema>;

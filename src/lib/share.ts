@@ -1,8 +1,11 @@
 import LZString from 'lz-string';
 import { z } from 'zod';
+import { formatTimeRange, sortTimelineItems } from './time';
 import {
   PersonalItemSchema,
   TimeOverrideSchema,
+  type FestivalDay,
+  type TimelineEntry,
   type UserLocalState,
 } from '../types/schedule';
 
@@ -80,4 +83,27 @@ export function buildSocialShareLinks(shareUrl: string, festivalName: string) {
     twitter: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodedUrl}`,
     messenger: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`,
   };
+}
+
+export function formatPlainTextSchedule(
+  items: TimelineEntry[],
+  days: FestivalDay[],
+  festivalName: string,
+): string {
+  if (items.length === 0) return `My ${festivalName} schedule is empty right now.`;
+  const sorted = sortTimelineItems(items, 'time', []);
+  const dayLabelMap = new Map(days.map((d) => [d.date, d.label]));
+  const lines: string[] = [`🚢 ${festivalName} — My Schedule`];
+
+  let currentDay = '';
+  for (const item of sorted) {
+    if (item.day !== currentDay) {
+      currentDay = item.day;
+      lines.push('', `📅 ${dayLabelMap.get(currentDay) ?? currentDay}`);
+    }
+    const loc = item.venueLocation ? `${item.venue} (${item.venueLocation})` : item.venue;
+    lines.push(`• ${formatTimeRange(item.startTime, item.endTime)} — ${item.title} @ ${loc}`);
+  }
+
+  return lines.join('\n');
 }

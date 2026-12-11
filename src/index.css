@@ -18,6 +18,44 @@
   --text-muted: #9fd0c4;
 }
 
+/* Pool Deck Sunlight Mode (high-contrast outdoor light theme) */
+:root[data-theme="sunlight"] {
+  color-scheme: light;
+  --bg-void: #eef8f5;
+  --bg-page: #ffffff;
+  --bg-card: #f6fbf9;
+  --bg-card-hover: #e5f4ef;
+  --border-subtle: #94c7b9;
+  --accent-mint: #0d7a61;
+  --accent-teal: #0b6b63;
+  --accent-pink: #c81e78;
+  --accent-pink-hover: #a61462;
+  --accent-gold: #9a5d00;
+  --accent-coral: #c43c14;
+  --text-primary: #051614;
+  --text-secondary: #1e423d;
+  --text-muted: #456b64;
+}
+
+:root[data-theme="sunlight"] body {
+  background-color: var(--bg-void);
+  color: var(--text-primary);
+}
+
+:root[data-theme="sunlight"] .text-white {
+  color: #051614;
+}
+
+:root[data-theme="sunlight"] [class*="bg-[var(--accent-pink)]"],
+:root[data-theme="sunlight"] [class*="bg-[var(--accent-coral)]"] {
+  color: #ffffff;
+}
+
+:root[data-theme="sunlight"] [class*="bg-[#"] {
+  background-color: #ffffff;
+  color: #051614;
+}
+
 html,
 body {
   margin: 0;
