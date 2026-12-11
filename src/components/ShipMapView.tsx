@@ -215,21 +215,37 @@ export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewP
         })}
       </div>
 
-      {/* Official NCL Deck Plans Link (Option B) */}
-      <a
-        href="https://www.ncl.com/cruise-ship/joy/deck-plans"
-        target="_blank"
-        rel="noopener noreferrer"
-        className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] px-4 py-3 text-xs font-bold text-[var(--text-secondary)] hover:text-white hover:border-[var(--accent-mint)] transition-colors"
-      >
+      {/* NCL App Note (Works Free on Ship Wi-Fi Without a Wi-Fi Package) */}
+      <div className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-4 space-y-2.5 text-xs">
         <div>
-          <div className="text-white font-extrabold">Official NCL Norwegian Joy Deck Plans</div>
-          <div className="text-[11px] text-[var(--text-muted)]">
-            Full stateroom &amp; ship map on ncl.com (requires Wi-Fi)
+          <div className="text-white font-extrabold">
+            Full Stateroom Deck Plans: Use the NCL App
           </div>
+          <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+            The official <strong>Norwegian Cruise Line</strong> app works for free once you connect to the ship&apos;s Wi-Fi — <strong>no paid Wi-Fi package required</strong>. Download it before sail away!
+          </p>
         </div>
-        <ExternalLink className="w-4 h-4 text-[var(--accent-mint)] shrink-0" aria-hidden="true" />
-      </a>
+        <div className="flex flex-wrap gap-2">
+          <a
+            href="https://apps.apple.com/us/app/norwegian-cruise-line/id6444626058"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-[var(--bg-page)] border border-[var(--border-subtle)] text-[var(--accent-mint)] hover:text-white"
+          >
+            <span>NCL App (iPhone / iPad)</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
+          <a
+            href="https://play.google.com/store/apps/details?id=com.ncl.b2c"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold bg-[var(--bg-page)] border border-[var(--border-subtle)] text-[var(--accent-mint)] hover:text-white"
+          >
+            <span>NCL App (Android)</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
+        </div>
+      </div>
     </section>
   );
 }
