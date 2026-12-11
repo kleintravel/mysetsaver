@@ -177,12 +177,16 @@ export interface FestivalClock {
   festivalMinutes: number;
 }
 
-export function getFestivalClock(now: Date = new Date()): FestivalClock {
-  const hour = now.getHours();
-  const min = now.getMinutes();
+export function getFestivalClock(
+  now: Date = new Date(),
+  offsetHours = 0,
+): FestivalClock {
+  const shifted = offsetHours ? new Date(now.getTime() + offsetHours * 3_600_000) : now;
+  const hour = shifted.getHours();
+  const min = shifted.getMinutes();
   const hhmm = `${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
 
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const d = new Date(shifted.getFullYear(), shifted.getMonth(), shifted.getDate());
   if (hour < 5) {
     d.setDate(d.getDate() - 1);
   }
@@ -218,8 +222,9 @@ export function getNowAndNextStatus(
   items: TimelineEntry[],
   priorityOrder: string[],
   now: Date = new Date(),
+  offsetHours = 0,
 ): NowAndNextStatus {
-  const clock = getFestivalClock(now);
+  const clock = getFestivalClock(now, offsetHours);
   const rank = new Map<string, number>();
   priorityOrder.forEach((id, idx) => rank.set(id, idx));
 
@@ -280,4 +285,77 @@ export function getNowAndNextStatus(
   }
 
   return { clock, nowItems, nextItems };
+}
+
+export interface TightWalkWarning {
+  fromTitle: string;
+  fromLocation: string;
+  toLocation: string;
+  gapMinutes: number;
+}
+
+interface ParsedShipLoc {
+  deck: number | null;
+  zone: 'FWD' | 'MID' | 'AFT' | null;
+  label: string;
+}
+
+function parseShipLocation(venue: string, venueLocation?: string): ParsedShipLoc {
+  const combined = `${venueLocation ?? ''} ${venue}`.toUpperCase();
+  const deckMatch = combined.match(/DECK\s*(\d{1,2})/);
+  const deck = deckMatch ? Number(deckMatch[1]) : null;
+  const zoneMatch = combined.match(/\b(FWD|MID|AFT)\b/);
+  const zone = zoneMatch ? (zoneMatch[1] as 'FWD' | 'MID' | 'AFT') : null;
+  const label = venueLocation ? `${venue} (${venueLocation})` : venue;
+  return { deck, zone, label };
+}
+
+/**
+ * Flags consecutive non-overlapping items on the same day with 0..15 min gap
+ * that cross FWD <-> AFT or jump >= 6 decks on the ship.
+ */
+export function detectTightWalks(items: TimelineEntry[]): Record<string, TightWalkWarning> {
+  const result: Record<string, TightWalkWarning> = {};
+  const byDay = new Map<string, TimelineEntry[]>();
+
+  for (const item of items) {
+    const arr = byDay.get(item.day) ?? [];
+    arr.push(item);
+    byDay.set(item.day, arr);
+  }
+
+  for (const dayItems of byDay.values()) {
+    const sorted = [...dayItems].sort(
+      (a, b) => toFestivalMinutes(a.startTime) - toFestivalMinutes(b.startTime),
+    );
+    for (let i = 0; i < sorted.length - 1; i++) {
+      const prev = sorted[i];
+      const next = sorted[i + 1];
+      const prevStart = toFestivalMinutes(prev.startTime);
+      let prevEnd = toFestivalMinutes(prev.endTime);
+      if (prevEnd <= prevStart) prevEnd += 24 * 60;
+      const nextStart = toFestivalMinutes(next.startTime);
+      const gap = nextStart - prevEnd;
+      if (gap < 0 || gap > 15) continue;
+
+      const locA = parseShipLocation(prev.venue, prev.venueLocation);
+      const locB = parseShipLocation(next.venue, next.venueLocation);
+      const oppositeEnds =
+        (locA.zone === 'FWD' && locB.zone === 'AFT') ||
+        (locA.zone === 'AFT' && locB.zone === 'FWD');
+      const bigDeckJump =
+        locA.deck !== null && locB.deck !== null && Math.abs(locA.deck - locB.deck) >= 6;
+
+      if (oppositeEnds || bigDeckJump) {
+        result[next.id] = {
+          fromTitle: prev.title,
+          fromLocation: locA.label,
+          toLocation: locB.label,
+          gapMinutes: gap,
+        };
+      }
+    }
+  }
+
+  return result;
 }

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Clock, Heart, MapPin, Music, Pencil, Search, Sparkles } from 'lucide-react';
+import { Clock, DoorOpen, Heart, MapPin, Music, Pencil, Search, Sparkles, Users } from 'lucide-react';
+import { AutographBandsPanel } from './AutographBandsPanel';
 import { formatTimeRange, toFestivalMinutes } from '../lib/time';
-import type { FestivalCatalog, ScheduleEvent, TimeOverride } from '../types/schedule';
+import type { CrewMember, FestivalCatalog, ScheduleEvent, TimeOverride } from '../types/schedule';
 
 interface LineupViewProps {
   catalog: FestivalCatalog;
@@ -9,6 +10,9 @@ interface LineupViewProps {
   onSelectDay: (day: string) => void;
   savedEventIds: string[];
   timeOverrides: Record<string, TimeOverride>;
+  crewSchedules: CrewMember[];
+  autographPicks: Record<string, string[]>;
+  onToggleAutographBand: (eventId: string, band: string) => void;
   onToggleSave: (eventId: string) => void;
   onEditTime: (event: ScheduleEvent) => void;
 }
@@ -19,6 +23,9 @@ export function LineupView({
   onSelectDay,
   savedEventIds,
   timeOverrides,
+  crewSchedules,
+  autographPicks,
+  onToggleAutographBand,
   onToggleSave,
   onEditTime,
 }: LineupViewProps) {
@@ -27,6 +34,24 @@ export function LineupView({
   const [venueFilter, setVenueFilter] = useState<string>('all');
 
   const activeDayObj = catalog.days.find((d) => d.date === selectedDay) ?? catalog.days[0];
+  const isAllDaysSearch = searchQuery.trim().length > 0;
+
+  const dayShortMap = useMemo(
+    () => new Map(catalog.days.map((d) => [d.date, d.shortLabel])),
+    [catalog.days],
+  );
+
+  const crewByEvent = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const member of crewSchedules) {
+      for (const eid of member.savedEventIds) {
+        const list = map.get(eid) ?? [];
+        list.push(member.name);
+        map.set(eid, list);
+      }
+    }
+    return map;
+  }, [crewSchedules]);
 
   const filteredEvents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -43,20 +68,22 @@ export function LineupView({
         };
       })
       .filter((item) => {
-        if (item.effectiveDay !== selectedDay) return false;
+        if (!isAllDaysSearch && item.effectiveDay !== selectedDay) return false;
         if (kindFilter !== 'all' && item.event.kind !== kindFilter) return false;
         if (venueFilter !== 'all' && item.effectiveVenue !== venueFilter) return false;
         if (q) {
-          const hay = `${item.event.title} ${item.event.subtitle ?? ''} ${item.effectiveVenue}`.toLowerCase();
+          const hay = `${item.event.title} ${item.event.subtitle ?? ''} ${item.effectiveVenue} ${item.event.notes ?? ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
       })
-      .sort(
-        (a, b) =>
-          toFestivalMinutes(a.effectiveStart) - toFestivalMinutes(b.effectiveStart),
-      );
-  }, [catalog.events, timeOverrides, selectedDay, kindFilter, venueFilter, searchQuery]);
+      .sort((a, b) => {
+        if (a.effectiveDay !== b.effectiveDay) {
+          return a.effectiveDay.localeCompare(b.effectiveDay);
+        }
+        return toFestivalMinutes(a.effectiveStart) - toFestivalMinutes(b.effectiveStart);
+      });
+  }, [catalog.events, timeOverrides, selectedDay, isAllDaysSearch, kindFilter, venueFilter, searchQuery]);
 
   return (
     <section aria-label="Festival lineup" className="space-y-4">
@@ -86,20 +113,35 @@ export function LineupView({
         })}
       </div>
 
-      {/* Day Header Banner */}
-      {activeDayObj && (
-        <div className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-extrabold text-white">{activeDayObj.label}</h2>
-            <p className="text-xs text-[var(--text-muted)]">{activeDayObj.portStatus}</p>
-          </div>
-          {activeDayObj.themeNight && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#291731] border border-[var(--accent-pink)]/50 text-[var(--accent-pink-hover)]">
-              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              {activeDayObj.themeNight}
-            </span>
-          )}
+      {/* Day Header Banner (or All-Days Search Banner) */}
+      {isAllDaysSearch ? (
+        <div className="rounded-2xl bg-[#113d39] border border-[var(--accent-mint)]/60 px-4 py-2.5 flex items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-[var(--accent-mint)]">
+            Searching all cruise days — {filteredEvents.length} {filteredEvents.length === 1 ? 'match' : 'matches'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            className="font-extrabold text-white hover:underline"
+          >
+            Clear search
+          </button>
         </div>
+      ) : (
+        activeDayObj && (
+          <div className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-extrabold text-white">{activeDayObj.label}</h2>
+              <p className="text-xs text-[var(--text-muted)]">{activeDayObj.portStatus}</p>
+            </div>
+            {activeDayObj.themeNight && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#291731] border border-[var(--accent-pink)]/50 text-[var(--accent-pink-hover)]">
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                {activeDayObj.themeNight}
+              </span>
+            )}
+          </div>
+        )
       )}
 
       {/* Filters */}
@@ -113,8 +155,8 @@ export function LineupView({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search bands or events…"
-            aria-label="Search bands or events"
+            placeholder="Search all days…"
+            aria-label="Search bands or events across all days"
             className="w-full pl-9 pr-3 py-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-sm text-white placeholder:text-[var(--text-muted)] focus:border-[var(--accent-mint)]"
           />
         </div>
@@ -155,14 +197,17 @@ export function LineupView({
       {filteredEvents.length === 0 ? (
         <div className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-8 text-center">
           <p className="text-sm font-semibold text-[var(--text-secondary)]">
-            No matching sets or events for this day.
+            No matching sets or events found.
           </p>
         </div>
       ) : (
         <ul className="space-y-3" role="list">
           {filteredEvents.map(
-            ({ event, effectiveStart, effectiveEnd, effectiveVenue, isEdited }) => {
+            ({ event, effectiveDay, effectiveStart, effectiveEnd, effectiveVenue, isEdited }) => {
               const saved = savedEventIds.includes(event.id);
+              const crewGoing = crewByEvent.get(event.id) ?? [];
+              const hasDoors = Boolean(event.subtitle && /doors/i.test(event.subtitle));
+
               return (
                 <li
                   key={event.id}
@@ -190,6 +235,19 @@ export function LineupView({
                           {event.kind === 'music' ? 'Music' : 'Event'}
                         </span>
 
+                        {isAllDaysSearch && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-[var(--bg-page)] text-[var(--text-secondary)]">
+                            {dayShortMap.get(effectiveDay) ?? effectiveDay}
+                          </span>
+                        )}
+
+                        {hasDoors && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#382d12] text-[var(--accent-gold)]">
+                            <DoorOpen className="w-3 h-3" aria-hidden="true" />
+                            {event.subtitle}
+                          </span>
+                        )}
+
                         {isEdited && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#382d12] text-[var(--accent-gold)]">
                             Edited locally
@@ -201,7 +259,7 @@ export function LineupView({
                         {event.title}
                       </h3>
 
-                      {event.subtitle && (
+                      {event.subtitle && !hasDoors && (
                         <p className="text-xs text-[var(--text-secondary)]">{event.subtitle}</p>
                       )}
 
@@ -216,6 +274,23 @@ export function LineupView({
                           {event.venueLocation ? ` (${event.venueLocation})` : ''}
                         </span>
                       </div>
+
+                      {crewGoing.length > 0 && (
+                        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#a5f3fc] pt-0.5">
+                          <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Crew going: {crewGoing.join(', ')}</span>
+                        </div>
+                      )}
+
+                      {(event.category === 'Autograph Session' || /autograph/i.test(event.title)) &&
+                        event.notes && (
+                          <AutographBandsPanel
+                            eventId={event.id}
+                            notes={event.notes}
+                            selectedBands={autographPicks[event.id] ?? []}
+                            onToggleBand={onToggleAutographBand}
+                          />
+                        )}
 
                       {isEdited && (
                         <p className="text-[11px] text-[var(--text-muted)]">

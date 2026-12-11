@@ -8,6 +8,7 @@ interface DataPrivacyModalProps {
   open: boolean;
   onClose: () => void;
   userState: UserLocalState;
+  onRemoveCrewMember: (id: string) => void;
   onPurgeAll: () => Promise<void>;
 }
 
@@ -20,6 +21,7 @@ export function DataPrivacyModal({
   open,
   onClose,
   userState,
+  onRemoveCrewMember,
   onPurgeAll,
 }: DataPrivacyModalProps) {
   const [breakdown, setBreakdown] = useState<StorageBreakdown>({
@@ -73,6 +75,10 @@ export function DataPrivacyModal({
             <div className="font-bold text-white text-right">
               {userState.cabinNumber.trim() || 'Not set'}
             </div>
+            <div>Muster Station:</div>
+            <div className="font-bold text-white text-right">
+              {userState.musterStation?.trim() || 'Not set'}
+            </div>
             <div>Saved Sets &amp; Events:</div>
             <div className="font-bold text-white text-right">{userState.savedEventIds.length}</div>
             <div>Dining, Breaks &amp; Events:</div>
@@ -80,6 +86,10 @@ export function DataPrivacyModal({
             <div>Local Time Edits:</div>
             <div className="font-bold text-white text-right">
               {Object.keys(userState.timeOverrides).length}
+            </div>
+            <div>Saved Crew Schedules:</div>
+            <div className="font-bold text-white text-right">
+              {userState.crewSchedules?.length ?? 0}
             </div>
             <div>User Data Size:</div>
             <div className="font-mono font-bold text-white text-right">
@@ -91,6 +101,28 @@ export function DataPrivacyModal({
             </div>
           </div>
         </div>
+
+        {(userState.crewSchedules?.length ?? 0) > 0 && (
+          <div className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3 space-y-2 text-xs">
+            <div className="font-bold text-[var(--accent-mint)]">Saved Crew</div>
+            <ul className="space-y-1">
+              {userState.crewSchedules!.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-2">
+                  <span>
+                    <strong>{c.name}</strong> ({c.savedEventIds.length} sets)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveCrewMember(c.id)}
+                    className="text-[11px] font-bold text-[var(--accent-coral)] hover:underline"
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button

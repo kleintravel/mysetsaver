@@ -5,15 +5,18 @@ import { DataPrivacyModal } from './components/DataPrivacyModal';
 import { EditTimeModal } from './components/EditTimeModal';
 import { Header } from './components/Header';
 import { ImportShareModal } from './components/ImportShareModal';
+import { InstallBanner } from './components/InstallBanner';
 import { LineupView } from './components/LineupView';
 import { ModalDialog } from './components/ModalDialog';
 import { PersonalItemModal } from './components/PersonalItemModal';
+import { ReminderAlert } from './components/ReminderAlert';
 import { RightNowBanner } from './components/RightNowBanner';
 import { ShareModal } from './components/ShareModal';
 import { ShipHoursView } from './components/ShipHoursView';
 import { TimelineView } from './components/TimelineView';
 import { useToast } from './components/ToastProvider';
 import { WallpaperModal } from './components/WallpaperModal';
+import { downloadIcsFile, generateIcsCalendar } from './lib/calendar';
 import { decodeShareParam, type SharePayload } from './lib/share';
 import {
   createDefaultUserState,
@@ -23,7 +26,7 @@ import {
   saveCachedCatalog,
   saveUserState,
 } from './lib/storage';
-import { detectClashes, getConflictRankMap, sortTimelineItems } from './lib/time';
+import { detectClashes, detectTightWalks, getConflictRankMap, sortTimelineItems } from './lib/time';
 import {
   FestivalCatalogSchema,
   type FestivalCatalog,
@@ -54,6 +57,8 @@ export default function App() {
   // Modals
   const [cabinModalOpen, setCabinModalOpen] = useState(false);
   const [cabinDraft, setCabinDraft] = useState('');
+  const [musterDraft, setMusterDraft] = useState('');
+  const [cabinNotesDraft, setCabinNotesDraft] = useState('');
   const [personalModalOpen, setPersonalModalOpen] = useState(false);
   const [editingPersonal, setEditingPersonal] = useState<PersonalItem | null>(null);
   const [editingEvent, setEditingEvent] = useState<ScheduleEvent | null>(null);
@@ -196,6 +201,7 @@ export default function App() {
   }, [catalog, userState.savedEventIds, userState.timeOverrides, userState.personalItems]);
 
   const allClashes = useMemo(() => detectClashes(allTimelineItems), [allTimelineItems]);
+  const tightWalks = useMemo(() => detectTightWalks(allTimelineItems), [allTimelineItems]);
   const conflictRanks = useMemo(
     () => getConflictRankMap(allTimelineItems, allClashes, userState.priorityOrder),
     [allTimelineItems, allClashes, userState.priorityOrder],
@@ -299,12 +305,29 @@ export default function App() {
     showToast('Updated #1 conflict pick', 'success');
   };
 
-  const handleImportShare = (mode: 'merge' | 'replace') => {
+  const handleImportShare = (mode: 'merge' | 'replace' | 'crew', crewName?: string) => {
     if (!pendingShare) return;
+    if (mode === 'crew' && crewName) {
+      setUserState((prev) => ({
+        ...prev,
+        crewSchedules: [
+          ...(prev.crewSchedules ?? []),
+          {
+            id: `crew-${Date.now()}`,
+            name: crewName,
+            cabin: pendingShare.cabin,
+            savedEventIds: [...new Set(pendingShare.saved)],
+          },
+        ],
+      }));
+      setPendingShare(null);
+      showToast(`Saved ${crewName} to your Crew!`, 'success');
+      return;
+    }
     setUserState((prev) => {
       if (mode === 'replace') {
         return {
-          version: 2,
+          ...prev,
           cabinNumber: pendingShare.cabin ?? prev.cabinNumber,
           savedEventIds: [...new Set(pendingShare.saved)],
           priorityOrder: pendingShare.priority ?? [...new Set(pendingShare.saved)],
@@ -333,6 +356,49 @@ export default function App() {
     showToast('Shared schedule imported!', 'success');
   };
 
+  const handleToggleSeen = (id: string) => {
+    setUserState((prev) => {
+      const current = prev.seenEventIds ?? [];
+      const next = current.includes(id)
+        ? current.filter((x) => x !== id)
+        : [...current, id];
+      return { ...prev, seenEventIds: next };
+    });
+  };
+
+  const handleToggleAutographBand = (eventId: string, band: string) => {
+    setUserState((prev) => {
+      const picks = prev.autographPicks ?? {};
+      const current = picks[eventId] ?? [];
+      const nextBands = current.includes(band)
+        ? current.filter((b) => b !== band)
+        : [...current, band];
+      const nextSaved = prev.savedEventIds.includes(eventId)
+        ? prev.savedEventIds
+        : [...prev.savedEventIds, eventId];
+      const nextPriority = prev.priorityOrder.includes(eventId)
+        ? prev.priorityOrder
+        : [...prev.priorityOrder, eventId];
+      return {
+        ...prev,
+        savedEventIds: nextSaved,
+        priorityOrder: nextPriority,
+        autographPicks: { ...picks, [eventId]: nextBands },
+      };
+    });
+  };
+
+  const handleExportCalendar = () => {
+    if (!catalog) return;
+    const ics = generateIcsCalendar(
+      catalog,
+      allTimelineItems,
+      userState.reminderMinutes ?? 15,
+    );
+    downloadIcsFile(ics);
+    showToast('Calendar (.ics) downloaded with 15-min alerts!', 'success');
+  };
+
   const handlePurgeAll = async () => {
     await purgeAllLocalData();
     setUserState(createDefaultUserState());
@@ -341,9 +407,14 @@ export default function App() {
 
   const handleSaveCabin = (e: FormEvent) => {
     e.preventDefault();
-    setUserState((prev) => ({ ...prev, cabinNumber: cabinDraft.trim() }));
+    setUserState((prev) => ({
+      ...prev,
+      cabinNumber: cabinDraft.trim(),
+      musterStation: musterDraft.trim() || undefined,
+      cabinNotes: cabinNotesDraft.trim() || undefined,
+    }));
     setCabinModalOpen(false);
-    showToast(cabinDraft.trim() ? `Cabin ${cabinDraft.trim()} saved` : 'Cabin cleared', 'success');
+    showToast(cabinDraft.trim() ? `Cabin ${cabinDraft.trim()} saved` : 'Cabin details updated', 'success');
   };
 
   if (loading && !catalog) {
@@ -386,6 +457,8 @@ export default function App() {
         isAdminRoute={isAdminRoute}
         onOpenCabin={() => {
           setCabinDraft(userState.cabinNumber);
+          setMusterDraft(userState.musterStation ?? '');
+          setCabinNotesDraft(userState.cabinNotes ?? '');
           setCabinModalOpen(true);
         }}
         onOpenShare={() => setShareModalOpen(true)}
@@ -406,10 +479,29 @@ export default function App() {
           />
         ) : (
           <>
+            <InstallBanner
+              dismissed={Boolean(userState.dismissedInstallPrompt)}
+              onDismiss={() =>
+                setUserState((prev) => ({ ...prev, dismissedInstallPrompt: true }))
+              }
+            />
+
+            <ReminderAlert
+              items={allTimelineItems}
+              priorityOrder={userState.priorityOrder}
+              reminderMinutes={userState.reminderMinutes ?? 15}
+              shipTimeOffsetHours={userState.shipTimeOffsetHours ?? 0}
+              onExportCalendar={handleExportCalendar}
+            />
+
             <RightNowBanner
               days={catalog.days}
               items={allTimelineItems}
               priorityOrder={userState.priorityOrder}
+              shipTimeOffsetHours={userState.shipTimeOffsetHours ?? 0}
+              onChangeShipTimeOffset={(offset) =>
+                setUserState((prev) => ({ ...prev, shipTimeOffsetHours: offset }))
+              }
             />
 
             {activeTab === 'lineup' && (
@@ -419,6 +511,9 @@ export default function App() {
                 onSelectDay={setSelectedDay}
                 savedEventIds={userState.savedEventIds}
                 timeOverrides={userState.timeOverrides}
+                crewSchedules={userState.crewSchedules ?? []}
+                autographPicks={userState.autographPicks ?? {}}
+                onToggleAutographBand={handleToggleAutographBand}
                 onToggleSave={toggleSaveEvent}
                 onEditTime={(evt) => setEditingEvent(evt)}
               />
@@ -432,11 +527,18 @@ export default function App() {
                 items={visibleTimelineItems}
                 clashes={allClashes}
                 conflictRanks={conflictRanks}
+                tightWalks={tightWalks}
+                seenEventIds={userState.seenEventIds ?? []}
+                crewSchedules={userState.crewSchedules ?? []}
+                autographPicks={userState.autographPicks ?? {}}
+                onToggleAutographBand={handleToggleAutographBand}
+                onToggleSeen={handleToggleSeen}
                 onPromoteConflictPick={handlePromoteConflictPick}
                 onOpenAddPersonal={() => {
                   setEditingPersonal(null);
                   setPersonalModalOpen(true);
                 }}
+                onExportCalendar={handleExportCalendar}
                 onEditPersonal={(item) => {
                   setEditingPersonal(item);
                   setPersonalModalOpen(true);
@@ -542,6 +644,34 @@ export default function App() {
               className="w-full px-4 py-3 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-center text-2xl font-mono font-black tracking-widest text-white"
             />
           </div>
+          <div className="space-y-1.5">
+            <label htmlFor="muster-input" className="block text-xs font-bold text-[var(--text-secondary)]">
+              Muster Station (optional)
+            </label>
+            <input
+              id="muster-input"
+              type="text"
+              maxLength={16}
+              value={musterDraft}
+              onChange={(e) => setMusterDraft(e.target.value)}
+              placeholder="e.g. B4 • Joy Theater"
+              className="w-full px-3 py-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-sm text-white"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="cabin-notes-input" className="block text-xs font-bold text-[var(--text-secondary)]">
+              Cabin Notes (optional)
+            </label>
+            <input
+              id="cabin-notes-input"
+              type="text"
+              maxLength={80}
+              value={cabinNotesDraft}
+              onChange={(e) => setCabinNotesDraft(e.target.value)}
+              placeholder="e.g. Friend's cabin 11208 • 50% off specialty cover"
+              className="w-full px-3 py-2 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-sm text-white"
+            />
+          </div>
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -610,6 +740,12 @@ export default function App() {
         open={privacyModalOpen}
         onClose={() => setPrivacyModalOpen(false)}
         userState={userState}
+        onRemoveCrewMember={(id) =>
+          setUserState((prev) => ({
+            ...prev,
+            crewSchedules: (prev.crewSchedules ?? []).filter((c) => c.id !== id),
+          }))
+        }
         onPurgeAll={handlePurgeAll}
       />
     </div>

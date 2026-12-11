@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "updatedAt": "2026-12-10T22:15:37.500Z",
+  "version": 3,
+  "updatedAt": "2026-12-11T05:23:27.680Z",
   "festivalName": "Emo's Not Dead Cruise 2027",
   "shipName": "Norwegian Joy",
   "days": [
@@ -53,7 +53,8 @@
     "Manhattan",
     "District Brewhouse",
     "Ocean Blue",
-    "La Cucina"
+    "La Cucina",
+    "Ocean Blue + La Cucina"
   ],
   "specialtyDiningOptions": [
     "Cagney's Steakhouse",
@@ -1154,6 +1155,58 @@
       "venue": "Spice H2O",
       "venueLocation": "Deck 17, AFT",
       "category": "Outdoor"
+    },
+    {
+      "id": "evt-auto-1",
+      "kind": "non-music",
+      "title": "Autograph Session #1",
+      "subtitle": "Ocean Blue + La Cucina",
+      "day": "2027-01-23",
+      "startTime": "11:00",
+      "endTime": "12:00",
+      "venue": "Ocean Blue + La Cucina",
+      "venueLocation": "Deck 8, MID",
+      "category": "Autograph Session",
+      "notes": "Ocean Blue: The Ghost Inside, blessthefall, The Fall of Troy, Brace Yourself, Reclaim The Fallen | La Cucina: Mayday Parade, Enter Shikari"
+    },
+    {
+      "id": "evt-auto-2",
+      "kind": "non-music",
+      "title": "Autograph Session #2",
+      "subtitle": "Ocean Blue + La Cucina",
+      "day": "2027-01-23",
+      "startTime": "13:45",
+      "endTime": "14:45",
+      "venue": "Ocean Blue + La Cucina",
+      "venueLocation": "Deck 8, MID",
+      "category": "Autograph Session",
+      "notes": "Ocean Blue: The Wonder Years, Gym Class Heroes, The Cab, Underminded, Better Hell | La Cucina: Underoath, DON BROCO, We Came As Romans"
+    },
+    {
+      "id": "evt-auto-3",
+      "kind": "non-music",
+      "title": "Autograph Session #3",
+      "subtitle": "Ocean Blue + La Cucina",
+      "day": "2027-01-25",
+      "startTime": "11:00",
+      "endTime": "12:00",
+      "venue": "Ocean Blue + La Cucina",
+      "venueLocation": "Deck 8, MID",
+      "category": "Autograph Session",
+      "notes": "Ocean Blue: The Paradox, Honey Revenge, HOT MILK, Chasing Victory, Dakota Ave | La Cucina: Dance Gavin Dance, Saosin"
+    },
+    {
+      "id": "evt-auto-4",
+      "kind": "non-music",
+      "title": "Autograph Session #4",
+      "subtitle": "Ocean Blue + La Cucina",
+      "day": "2027-01-25",
+      "startTime": "13:45",
+      "endTime": "14:45",
+      "venue": "Ocean Blue + La Cucina",
+      "venueLocation": "Deck 8, MID",
+      "category": "Autograph Session",
+      "notes": "Ocean Blue: letlive., The Spill Canvas, Emo Orchestra, girlfriends, Lacey, Worst Day Ever: Sidequests! | La Cucina: Yellowcard, Silverstein, Hawthorne Heights"
     }
   ],
   "dailyHours": [

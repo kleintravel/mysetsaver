@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ModalDialog } from './ModalDialog';
 import type { SharePayload } from '../lib/share';
 
@@ -5,7 +6,7 @@ interface ImportShareModalProps {
   open: boolean;
   payload: SharePayload | null;
   onClose: () => void;
-  onImport: (mode: 'merge' | 'replace') => void;
+  onImport: (mode: 'merge' | 'replace' | 'crew', crewName?: string) => void;
 }
 
 export function ImportShareModal({
@@ -14,6 +15,8 @@ export function ImportShareModal({
   onClose,
   onImport,
 }: ImportShareModalProps) {
+  const [crewName, setCrewName] = useState('');
+
   if (!payload) return null;
 
   const overrideCount = payload.overrides ? Object.keys(payload.overrides).length : 0;
@@ -23,15 +26,42 @@ export function ImportShareModal({
     <ModalDialog open={open} onClose={onClose} title="Import Shared Schedule">
       <div className="space-y-4">
         <p className="text-sm text-[var(--text-secondary)]">
-          Someone shared their My Set Saver schedule with you. Review what is included before importing:
+          Someone shared their My Set Saver schedule with you. Choose how to use it:
         </p>
 
         <ul className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-4 space-y-2 text-xs text-white">
           <li>• Saved Bands &amp; Events: <strong>{payload.saved.length}</strong></li>
-          <li>• Dining &amp; Breaks: <strong>{personalCount}</strong></li>
+          <li>• Dining, Breaks &amp; Events: <strong>{personalCount}</strong></li>
           <li>• Local Time Edits: <strong>{overrideCount}</strong></li>
           {payload.cabin && <li>• Cabin Number: <strong>{payload.cabin}</strong></li>}
         </ul>
+
+        <div className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3.5 space-y-2">
+          <label htmlFor="crew-name" className="block text-xs font-bold text-[var(--accent-mint)]">
+            Compare as Crew Member (keeps your own schedule untouched)
+          </label>
+          <div className="flex gap-2">
+            <input
+              id="crew-name"
+              type="text"
+              value={crewName}
+              onChange={(e) => setCrewName(e.target.value)}
+              placeholder="Friend's name (e.g. Sarah)"
+              className="flex-1 px-3 py-2 rounded-xl bg-[var(--bg-page)] border border-[var(--border-subtle)] text-xs text-white"
+            />
+            <button
+              type="button"
+              disabled={!crewName.trim()}
+              onClick={() => {
+                onImport('crew', crewName.trim());
+                setCrewName('');
+              }}
+              className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[var(--accent-mint)] text-[var(--bg-void)] disabled:opacity-40"
+            >
+              Save Crew
+            </button>
+          </div>
+        </div>
 
         <div className="flex flex-wrap justify-end gap-2">
           <button

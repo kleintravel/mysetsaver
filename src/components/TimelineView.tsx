@@ -1,8 +1,12 @@
 import {
   AlertTriangle,
+  Anchor,
   ArrowUp,
+  CalendarPlus,
+  CheckCircle2,
   Clock,
   Coffee,
+  Footprints,
   MapPin,
   Music,
   Pencil,
@@ -13,9 +17,11 @@ import {
   Users,
   Utensils,
 } from 'lucide-react';
-import { formatTimeRange, type ConflictRank } from '../lib/time';
+import { AutographBandsPanel } from './AutographBandsPanel';
+import { formatTimeRange, type ConflictRank, type TightWalkWarning } from '../lib/time';
 import type {
   ClashInfo,
+  CrewMember,
   FestivalCatalog,
   PersonalItem,
   ScheduleEvent,
@@ -29,8 +35,15 @@ interface TimelineViewProps {
   items: TimelineEntry[];
   clashes: Record<string, ClashInfo[]>;
   conflictRanks: Record<string, ConflictRank>;
+  tightWalks: Record<string, TightWalkWarning>;
+  seenEventIds: string[];
+  crewSchedules: CrewMember[];
+  autographPicks: Record<string, string[]>;
+  onToggleAutographBand: (eventId: string, band: string) => void;
+  onToggleSeen: (id: string) => void;
   onPromoteConflictPick: (id: string, peerIds: string[]) => void;
   onOpenAddPersonal: () => void;
+  onExportCalendar: () => void;
   onEditPersonal: (item: PersonalItem) => void;
   onDeletePersonal: (id: string) => void;
   onEditCatalogTime: (event: ScheduleEvent) => void;
@@ -46,8 +59,15 @@ export function TimelineView({
   items,
   clashes,
   conflictRanks,
+  tightWalks,
+  seenEventIds,
+  crewSchedules,
+  autographPicks,
+  onToggleAutographBand,
+  onToggleSeen,
   onPromoteConflictPick,
   onOpenAddPersonal,
+  onExportCalendar,
   onEditPersonal,
   onDeletePersonal,
   onEditCatalogTime,
@@ -56,6 +76,17 @@ export function TimelineView({
   personalItems,
 }: TimelineViewProps) {
   const clashCount = Object.keys(clashes).length;
+  const activeDayObj =
+    selectedDay === 'all' ? null : catalog.days.find((d) => d.date === selectedDay) ?? null;
+  const portAlert =
+    selectedDay === 'all'
+      ? null
+      : catalog.dailyHours.find(
+          (h) =>
+            h.day === selectedDay &&
+            h.category === 'port' &&
+            Boolean(h.notes && /tender|aboard|safety/i.test(h.notes)),
+        ) ?? null;
 
   return (
     <section aria-label="My personal timeline" className="space-y-4">
@@ -95,29 +126,67 @@ export function TimelineView({
         })}
       </div>
 
+      {/* Theme Night & Port Day Alert Banners */}
+      {(activeDayObj?.themeNight || portAlert) && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {activeDayObj?.themeNight && (
+            <div className="rounded-xl bg-[#291731] border border-[var(--accent-pink)]/50 px-3.5 py-2.5 flex items-center gap-2 text-xs">
+              <Sparkles className="w-4 h-4 text-[var(--accent-pink-hover)] shrink-0" aria-hidden="true" />
+              <div>
+                <span className="font-bold text-[var(--accent-pink-hover)]">Theme Night: </span>
+                <span className="font-extrabold text-white">{activeDayObj.themeNight}</span>
+              </div>
+            </div>
+          )}
+          {portAlert && (
+            <div className="rounded-xl bg-[#103846] border border-[#38bdf8]/50 px-3.5 py-2.5 flex items-center gap-2 text-xs">
+              <Anchor className="w-4 h-4 text-[#7dd3fc] shrink-0" aria-hidden="true" />
+              <div>
+                <span className="font-bold text-[#7dd3fc]">{portAlert.title}: </span>
+                <span className="text-white">{portAlert.notes}</span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-extrabold text-[var(--text-secondary)]">
-            {items.length} {items.length === 1 ? 'item' : 'items'} scheduled
+            {items.length} {items.length === 1 ? 'item' : 'items'}
           </span>
 
           {clashCount > 0 && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#3d2015] border border-[var(--accent-coral)] text-[#ffb094]">
               <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-              {clashCount} conflicting — rank your #1 pick below
+              {clashCount} conflicting
             </span>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenAddPersonal}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-[var(--accent-pink)] text-white hover:bg-[var(--accent-pink-hover)] transition-colors shadow-md"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Add Dining / Break / Event</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {items.length > 0 && (
+            <button
+              type="button"
+              onClick={onExportCalendar}
+              title="Download .ics calendar with 15-min offline lock-screen alerts"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-[var(--bg-page)] border border-[var(--border-subtle)] text-[var(--accent-mint)] hover:bg-[var(--bg-card-hover)]"
+            >
+              <CalendarPlus className="w-4 h-4" aria-hidden="true" />
+              <span>Calendar (.ics)</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenAddPersonal}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-[var(--accent-pink)] text-white hover:bg-[var(--accent-pink-hover)] transition-colors shadow-md"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Add Dining / Break / Event</span>
+          </button>
+        </div>
       </div>
 
       {/* Timeline List */}
@@ -142,6 +211,12 @@ export function TimelineView({
             const itemClashes = clashes[item.id] ?? [];
             const hasClash = itemClashes.length > 0;
             const conflictRank = conflictRanks[item.id];
+            const tightWalk = tightWalks[item.id];
+            const isSeen = seenEventIds.includes(item.id);
+            const crewGoing = crewSchedules
+              .filter((m) => m.savedEventIds.includes(item.id))
+              .map((m) => m.name);
+
             const dayObj = catalog.days.find((d) => d.date === item.day);
             const catalogEvt =
               item.source === 'catalog'
@@ -156,6 +231,8 @@ export function TimelineView({
               <li
                 key={item.id}
                 className={`rounded-2xl border p-4 transition-all ${
+                  isSeen ? 'opacity-75 ' : ''
+                }${
                   hasClash
                     ? 'bg-[#2a1d1f] border-[var(--accent-coral)]'
                     : 'bg-[var(--bg-card)] border-[var(--border-subtle)]'
@@ -216,7 +293,9 @@ export function TimelineView({
                       )}
                     </div>
 
-                    <h3 className="text-lg font-extrabold text-white">{item.title}</h3>
+                    <h3 className={`text-lg font-extrabold text-white ${isSeen ? 'line-through' : ''}`}>
+                      {item.title}
+                    </h3>
                     {item.subtitle && (
                       <p className="text-xs text-[var(--text-secondary)]">{item.subtitle}</p>
                     )}
@@ -233,14 +312,38 @@ export function TimelineView({
                       </span>
                     </div>
 
-                    {item.notes && (
-                      <p className="text-xs italic text-[var(--text-muted)]">{item.notes}</p>
+                    {crewGoing.length > 0 && (
+                      <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#a5f3fc]">
+                        <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Crew going: {crewGoing.join(', ')}</span>
+                      </div>
                     )}
+
+                    {item.notes &&
+                      (catalogEvt?.category === 'Autograph Session' || /autograph/i.test(item.title) ? (
+                        <AutographBandsPanel
+                          eventId={item.id}
+                          notes={item.notes}
+                          selectedBands={autographPicks[item.id] ?? []}
+                          onToggleBand={onToggleAutographBand}
+                        />
+                      ) : (
+                        <p className="text-xs italic text-[var(--text-muted)]">{item.notes}</p>
+                      ))}
 
                     {item.isEditedLocally && item.originalStartTime && item.originalEndTime && (
                       <p className="text-[11px] text-[var(--text-muted)]">
                         Original server time: {formatTimeRange(item.originalStartTime, item.originalEndTime)}
                       </p>
+                    )}
+
+                    {tightWalk && (
+                      <div className="mt-1.5 rounded-xl bg-[#2f2812] border border-[var(--accent-gold)]/50 px-3 py-1.5 text-[11px] text-[#fde68a] flex items-center gap-1.5">
+                        <Footprints className="w-3.5 h-3.5 text-[var(--accent-gold)] shrink-0" aria-hidden="true" />
+                        <span>
+                          Tight walk ({tightWalk.gapMinutes} min gap): {tightWalk.fromLocation} → {tightWalk.toLocation}
+                        </span>
+                      </div>
                     )}
 
                     {hasClash && (
@@ -272,6 +375,20 @@ export function TimelineView({
 
                   {/* Actions Column */}
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      aria-pressed={isSeen}
+                      onClick={() => onToggleSeen(item.id)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                        isSeen
+                          ? 'bg-[var(--accent-mint)] text-[var(--bg-void)]'
+                          : 'text-[var(--text-secondary)] hover:text-white hover:bg-[var(--bg-page)]'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{isSeen ? 'Seen' : 'Mark Seen'}</span>
+                    </button>
+
                     {catalogEvt && (
                       <>
                         <button

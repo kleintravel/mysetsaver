@@ -86,6 +86,13 @@ export const TimeOverrideSchema = z.object({
   updatedAt: z.string(),
 });
 
+export const CrewMemberSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  cabin: z.string().optional(),
+  savedEventIds: z.array(z.string()),
+});
+
 export const UserLocalStateSchema = z.object({
   version: z.literal(2),
   cabinNumber: z.string(),
@@ -93,7 +100,18 @@ export const UserLocalStateSchema = z.object({
   priorityOrder: z.array(z.string()),
   timeOverrides: z.record(z.string(), TimeOverrideSchema),
   personalItems: z.array(PersonalItemSchema),
+  // Backwards-compatible optional cruise & festival fields
+  musterStation: z.string().optional(),
+  cabinNotes: z.string().optional(),
+  seenEventIds: z.array(z.string()).optional(),
+  crewSchedules: z.array(CrewMemberSchema).optional(),
+  reminderMinutes: z.number().int().min(0).max(60).optional(),
+  shipTimeOffsetHours: z.number().int().min(-3).max(3).optional(),
+  dismissedInstallPrompt: z.boolean().optional(),
+  autographPicks: z.record(z.string(), z.array(z.string())).optional(),
 });
+
+export type CrewMember = z.infer<typeof CrewMemberSchema>;
 
 export type FestivalDay = z.infer<typeof FestivalDaySchema>;
 export type ScheduleEvent = z.infer<typeof ScheduleEventSchema>;

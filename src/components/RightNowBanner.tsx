@@ -7,6 +7,8 @@ interface RightNowBannerProps {
   days: FestivalDay[];
   items: TimelineEntry[];
   priorityOrder: string[];
+  shipTimeOffsetHours: number;
+  onChangeShipTimeOffset: (offset: number) => void;
 }
 
 function formatCountdown(minutes: number): string {
@@ -16,7 +18,13 @@ function formatCountdown(minutes: number): string {
   return m === 0 ? `Starts in ${h}h` : `Starts in ${h}h ${m}m`;
 }
 
-export function RightNowBanner({ days, items, priorityOrder }: RightNowBannerProps) {
+export function RightNowBanner({
+  days,
+  items,
+  priorityOrder,
+  shipTimeOffsetHours,
+  onChangeShipTimeOffset,
+}: RightNowBannerProps) {
   const [liveNow, setLiveNow] = useState(() => new Date());
   const [simOpen, setSimOpen] = useState(false);
   const [simDay, setSimDay] = useState(days[0]?.date ?? '2026-01-22');
@@ -39,8 +47,14 @@ export function RightNowBanner({ days, items, priorityOrder }: RightNowBannerPro
   }, [isSimulating, liveNow, simDay, simTime]);
 
   const status = useMemo(
-    () => getNowAndNextStatus(items, priorityOrder, effectiveNow),
-    [items, priorityOrder, effectiveNow],
+    () =>
+      getNowAndNextStatus(
+        items,
+        priorityOrder,
+        effectiveNow,
+        isSimulating ? 0 : shipTimeOffsetHours,
+      ),
+    [items, priorityOrder, effectiveNow, isSimulating, shipTimeOffsetHours],
   );
 
   const primaryNow = status.nowItems[0];
@@ -62,7 +76,8 @@ export function RightNowBanner({ days, items, priorityOrder }: RightNowBannerPro
               Where Should I Be Right Now?
             </h2>
             <p className="text-[11px] font-mono text-[var(--text-secondary)]">
-              {isSimulating ? 'Previewing' : 'Ship Clock'}: {status.clock.displayTime} ({status.clock.festivalDate})
+              {isSimulating ? 'Previewing' : 'Ship Time (Miami)'}: {status.clock.displayTime} ({status.clock.festivalDate})
+              {!isSimulating && shipTimeOffsetHours !== 0 && ` • ${shipTimeOffsetHours > 0 ? `+${shipTimeOffsetHours}h` : `${shipTimeOffsetHours}h`}`}
             </p>
           </div>
         </div>
@@ -126,6 +141,22 @@ export function RightNowBanner({ days, items, priorityOrder }: RightNowBannerPro
               <span>Use Live Clock</span>
             </button>
           )}
+
+          <div className="space-y-1 ml-auto">
+            <label htmlFor="ship-offset" className="block text-[10px] font-bold uppercase text-[var(--text-muted)]">
+              Ship Time Offset
+            </label>
+            <select
+              id="ship-offset"
+              value={shipTimeOffsetHours}
+              onChange={(e) => onChangeShipTimeOffset(Number(e.target.value))}
+              className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-card)] border border-[var(--border-subtle)] text-xs text-white"
+            >
+              <option value={-1}>-1 hour</option>
+              <option value={0}>0h (Phone = Ship)</option>
+              <option value={1}>+1 hour</option>
+            </select>
+          </div>
         </div>
       )}
 

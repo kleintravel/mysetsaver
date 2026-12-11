@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import {
   computeOverlapMinutes,
   detectClashes,
+  detectTightWalks,
   formatTime12h,
   getConflictRankMap,
   getFestivalClock,
@@ -9,6 +10,7 @@ import {
   sortTimelineItems,
   toFestivalMinutes,
 } from '../time';
+import { generateIcsCalendar } from '../calendar';
 import { decodeShareParam, encodeShareUrl } from '../share';
 import {
   createDefaultUserState,
@@ -282,5 +284,108 @@ describe('local storage & purge', () => {
     await purgeAllLocalData();
     expect(loadUserState().cabinNumber).toBe('');
     expect(getStorageBreakdown().totalBytes).toBe(0);
+  });
+
+  it('loads legacy v2 localStorage payloads without losing saved data', () => {
+    const legacyPayload = {
+      version: 2,
+      cabinNumber: '11204',
+      savedEventIds: ['evt-106'],
+      priorityOrder: ['evt-106'],
+      timeOverrides: {},
+      personalItems: [],
+    };
+    localStorage.setItem('mysetsaver:user:v2', JSON.stringify(legacyPayload));
+    const loaded = loadUserState();
+    expect(loaded.cabinNumber).toBe('11204');
+    expect(loaded.savedEventIds).toEqual(['evt-106']);
+  });
+});
+
+describe('cruise tight walks & offline ICS calendar', () => {
+  it('flags tight walks across FWD <-> AFT or >= 6 decks with <= 15 min gap', () => {
+    const items: TimelineEntry[] = [
+      {
+        id: 'a',
+        source: 'catalog',
+        kind: 'music',
+        title: 'Enter Shikari',
+        day: '2027-01-22',
+        startTime: '17:00',
+        endTime: '18:00',
+        venue: 'Joy Theater',
+        venueLocation: 'Deck 7, FWD',
+        isEditedLocally: false,
+      },
+      {
+        id: 'b',
+        source: 'catalog',
+        kind: 'music',
+        title: 'Spice Set',
+        day: '2027-01-22',
+        startTime: '18:10',
+        endTime: '19:00',
+        venue: 'Spice H2O',
+        venueLocation: 'Deck 17, AFT',
+        isEditedLocally: false,
+      },
+    ];
+    const walks = detectTightWalks(items);
+    expect(walks['b']).toBeDefined();
+    expect(walks['b'].gapMinutes).toBe(10);
+  });
+
+  it('generates valid RFC 5545 .ics calendar with VALARM and Port Tender alert', () => {
+    const ics = generateIcsCalendar(
+      {
+        version: 2,
+        updatedAt: '2026-12-10T00:00:00Z',
+        festivalName: "Emo's Not Dead Cruise 2027",
+        shipName: 'Norwegian Joy',
+        days: [
+          {
+            id: 'day-3',
+            date: '2027-01-24',
+            label: 'Sun, Jan 24',
+            shortLabel: 'Sun 1/24',
+            portStatus: 'Great Stirrup Cay',
+          },
+        ],
+        venues: ['Pool Deck'],
+        specialtyDiningOptions: ["Cagney's Steakhouse"],
+        events: [],
+        dailyHours: [
+          {
+            id: 'hr-3-port',
+            day: '2027-01-24',
+            category: 'port',
+            title: 'Great Stirrup Cay, Bahamas',
+            startTime: '07:00',
+            endTime: '17:30',
+            location: 'Great Stirrup Cay, Bahamas',
+            notes: 'Last tender departs at 4:30 PM',
+          },
+        ],
+      },
+      [
+        {
+          id: 'evt-1',
+          source: 'catalog',
+          kind: 'music',
+          title: 'Yellowcard',
+          day: '2027-01-24',
+          startTime: '19:45',
+          endTime: '21:00',
+          venue: 'Pool Deck',
+          venueLocation: 'Deck 16, MID',
+          isEditedLocally: false,
+        },
+      ],
+      15,
+    );
+    expect(ics).toContain('BEGIN:VCALENDAR');
+    expect(ics).toContain('SUMMARY:Yellowcard');
+    expect(ics).toContain('TRIGGER:-PT15M');
+    expect(ics).toContain('PORT ALERT: Great Stirrup Cay');
   });
 });
