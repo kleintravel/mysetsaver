@@ -39,6 +39,9 @@ export function PersonalItemModal({
   const [location, setLocation] = useState('');
   const [notes, setNotes] = useState('');
 
+  const cruiseDays = days.filter((d) => !/disembark/i.test(d.label));
+  const selectableDays = cruiseDays.length > 0 ? cruiseDays : days;
+
   useEffect(() => {
     if (!open) return;
     if (editingItem) {
@@ -65,7 +68,11 @@ export function PersonalItemModal({
       setKind('dining');
       setSelectedPreset(specialtyDiningOptions[0] ?? '__custom__');
       setCustomTitle('');
-      setDay(days.some((d) => d.date === defaultDay) ? defaultDay : days[0]?.date ?? '2027-01-22');
+      setDay(
+        selectableDays.some((d) => d.date === defaultDay)
+          ? defaultDay
+          : selectableDays[0]?.date ?? '2027-01-22',
+      );
       setStartTime('18:30');
       setEndTime('20:00');
       setLocation('');
@@ -236,7 +243,7 @@ export function PersonalItemModal({
             onChange={(e) => setDay(e.target.value)}
             className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-sm text-white"
           >
-            {days.map((d) => (
+            {selectableDays.map((d) => (
               <option key={d.id} value={d.date}>
                 {d.label}
               </option>

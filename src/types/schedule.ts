@@ -110,6 +110,7 @@ export const UserLocalStateSchema = z.object({
   dismissedInstallPrompt: z.boolean().optional(),
   autographPicks: z.record(z.string(), z.array(z.string())).optional(),
   sunlightMode: z.boolean().optional(),
+  dismissedTipBanner: z.boolean().optional(),
 });
 
 export type CrewMember = z.infer<typeof CrewMemberSchema>;

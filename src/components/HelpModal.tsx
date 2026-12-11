@@ -1,4 +1,4 @@
-import { CalendarPlus, Compass, ImageDown, ShieldCheck, Sun, WifiOff } from 'lucide-react';
+import { CalendarPlus, Compass, ExternalLink, Heart, ImageDown, ShieldCheck, Sun, WifiOff } from 'lucide-react';
 import { ModalDialog } from './ModalDialog';
 
 interface HelpModalProps {
@@ -68,6 +68,24 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
               No accounts or tracking. Everything lives on your phone and can be inspected or purged anytime via the database icon.
             </p>
           </div>
+        </div>
+
+        <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Heart className="w-4 h-4 text-[var(--accent-pink)] shrink-0" aria-hidden="true" />
+            <span>
+              Enjoying My Set Saver? Support the dev (optional one-time tip):
+            </span>
+          </div>
+          <a
+            href="https://venmo.com/u/cmhgeek"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-extrabold bg-[var(--accent-pink)] text-white hover:bg-[var(--accent-pink-hover)]"
+          >
+            <span>Venmo @cmhgeek</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
         </div>
       </div>
     </ModalDialog>
