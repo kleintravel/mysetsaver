@@ -86,27 +86,16 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request, waitUntil
       }
     }
 
-    let currentVersion = 1;
-    let kvFallback: string | null = null;
-    if (env.SCHEDULE_KV) {
-      try {
-        kvFallback = await env.SCHEDULE_KV.get(KV_KEY, 'text');
-        if (kvFallback) {
-          const parsed = JSON.parse(kvFallback) as { version?: number };
-          if (typeof parsed.version === 'number') currentVersion = parsed.version;
-        }
-      } catch {
-        // Ignore KV read/parse errors
-      }
-    }
-
     const rawSheet = env.GOOGLE_SHEET_ID?.trim() || DEFAULT_GOOGLE_SHEET_ID;
     const spreadsheetId = extractSpreadsheetId(rawSheet) ?? DEFAULT_GOOGLE_SHEET_ID;
 
     let response: Response | null = null;
 
     try {
-      const sheetJson = await fetchFromGoogleSheet(spreadsheetId, currentVersion);
+      const sheetJson = await fetchFromGoogleSheet(
+        spreadsheetId,
+        Math.floor(Date.now() / 1000),
+      );
       if (sheetJson) {
         if (env.SCHEDULE_KV) {
           waitUntil(env.SCHEDULE_KV.put(KV_KEY, sheetJson).catch(() => undefined));
@@ -117,8 +106,15 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request, waitUntil
       console.error('Google Sheet fetch failed, falling back:', err);
     }
 
-    if (!response && kvFallback) {
-      response = jsonScheduleResponse(kvFallback, 'kv-fallback', 60);
+    if (!response && env.SCHEDULE_KV) {
+      try {
+        const kvFallback = await env.SCHEDULE_KV.get(KV_KEY, 'text');
+        if (kvFallback) {
+          response = jsonScheduleResponse(kvFallback, 'kv-fallback', 60);
+        }
+      } catch {
+        // Ignore KV read errors
+      }
     }
 
     if (!response) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowRight, Clock, Compass, MapPin, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { formatTimeRange, getNowAndNextStatus } from '../lib/time';
 import type { FestivalDay, TimelineEntry } from '../types/schedule';
@@ -8,6 +8,8 @@ interface RightNowBannerProps {
   items: TimelineEntry[];
   priorityOrder: string[];
   shipTimeOffsetHours: number;
+  liveNow: Date;
+  liveStatus: ReturnType<typeof getNowAndNextStatus>;
   onChangeShipTimeOffset: (offset: number) => void;
   onOpenVenueOnMap: (venue: string) => void;
 }
@@ -24,21 +26,17 @@ export function RightNowBanner({
   items,
   priorityOrder,
   shipTimeOffsetHours,
+  liveNow,
+  liveStatus,
   onChangeShipTimeOffset,
   onOpenVenueOnMap,
 }: RightNowBannerProps) {
-  const [liveNow, setLiveNow] = useState(() => new Date());
   const [simOpen, setSimOpen] = useState(false);
   const [simDay, setSimDay] = useState(days[0]?.date ?? '2026-01-22');
   const [simTime, setSimTime] = useState('21:30');
   const [isSimulating, setIsSimulating] = useState(false);
 
-  useEffect(() => {
-    const id = setInterval(() => setLiveNow(new Date()), 30_000);
-    return () => clearInterval(id);
-  }, []);
-
-  const effectiveNow = useMemo(() => {
+  const simulatedNow = useMemo(() => {
     if (!isSimulating) return liveNow;
     const [y, m, d] = simDay.split('-').map(Number);
     const [hh, mm] = simTime.split(':').map(Number);
@@ -48,16 +46,15 @@ export function RightNowBanner({
     return simulated;
   }, [isSimulating, liveNow, simDay, simTime]);
 
-  const status = useMemo(
+  const simulatedStatus = useMemo(
     () =>
-      getNowAndNextStatus(
-        items,
-        priorityOrder,
-        effectiveNow,
-        isSimulating ? 0 : shipTimeOffsetHours,
-      ),
-    [items, priorityOrder, effectiveNow, isSimulating, shipTimeOffsetHours],
+      isSimulating
+        ? getNowAndNextStatus(items, priorityOrder, simulatedNow, 0)
+        : liveStatus,
+    [isSimulating, items, priorityOrder, simulatedNow, liveStatus],
   );
+
+  const status = simulatedStatus;
 
   const primaryNow = status.nowItems[0];
   const backupNow = status.nowItems.slice(1);

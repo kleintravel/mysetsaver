@@ -28,7 +28,14 @@ import {
   saveCachedCatalog,
   saveUserState,
 } from './lib/storage';
-import { detectClashes, detectTightWalks, getConflictRankMap, sortTimelineItems } from './lib/time';
+import {
+  detectClashes,
+  detectTightWalks,
+  getConflictRankMap,
+  getNowAndNextStatus,
+  sortTimelineItems,
+} from './lib/time';
+import { useLiveClock } from './lib/useLiveClock';
 import {
   FestivalCatalogSchema,
   type FestivalCatalog,
@@ -42,7 +49,7 @@ import {
 export default function App() {
   const { showToast } = useToast();
   const [catalog, setCatalog] = useState<FestivalCatalog | null>(() => loadCachedCatalog());
-  const [loading, setLoading] = useState(!loadCachedCatalog());
+  const [loading, setLoading] = useState(() => catalog === null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -166,7 +173,7 @@ export default function App() {
 
   // Initial sync on first load only (subsequent visits load from localStorage unless user taps Sync)
   useEffect(() => {
-    if (!loadCachedCatalog()) {
+    if (!catalog) {
       void syncSchedule(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -239,6 +246,17 @@ export default function App() {
   const conflictRanks = useMemo(
     () => getConflictRankMap(allTimelineItems, allClashes, userState.priorityOrder),
     [allTimelineItems, allClashes, userState.priorityOrder],
+  );
+  const liveNow = useLiveClock();
+  const liveStatus = useMemo(
+    () =>
+      getNowAndNextStatus(
+        allTimelineItems,
+        userState.priorityOrder,
+        liveNow,
+        userState.shipTimeOffsetHours ?? 0,
+      ),
+    [allTimelineItems, userState.priorityOrder, liveNow, userState.shipTimeOffsetHours],
   );
 
   const visibleTimelineItems = useMemo(() => {
@@ -549,10 +567,8 @@ export default function App() {
             />
 
             <ReminderAlert
-              items={allTimelineItems}
-              priorityOrder={userState.priorityOrder}
+              status={liveStatus}
               reminderMinutes={userState.reminderMinutes ?? 15}
-              shipTimeOffsetHours={userState.shipTimeOffsetHours ?? 0}
               onExportCalendar={handleExportCalendar}
             />
 
@@ -561,6 +577,8 @@ export default function App() {
               items={allTimelineItems}
               priorityOrder={userState.priorityOrder}
               shipTimeOffsetHours={userState.shipTimeOffsetHours ?? 0}
+              liveNow={liveNow}
+              liveStatus={liveStatus}
               onChangeShipTimeOffset={(offset) =>
                 setUserState((prev) => ({ ...prev, shipTimeOffsetHours: offset }))
               }
@@ -622,6 +640,7 @@ export default function App() {
                 selectedDay={selectedDay}
                 onSelectDay={setSelectedDay}
                 shipTimeOffsetHours={userState.shipTimeOffsetHours ?? 0}
+                now={liveNow}
               />
             )}
 

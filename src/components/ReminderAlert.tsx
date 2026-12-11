@@ -1,39 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bell, BellRing, MapPin, X } from 'lucide-react';
-import { formatTime12h, getNowAndNextStatus } from '../lib/time';
-import type { TimelineEntry } from '../types/schedule';
+import { formatTime12h, type getNowAndNextStatus } from '../lib/time';
 
 interface ReminderAlertProps {
-  items: TimelineEntry[];
-  priorityOrder: string[];
+  status: ReturnType<typeof getNowAndNextStatus>;
   reminderMinutes: number;
-  shipTimeOffsetHours: number;
   onExportCalendar: () => void;
 }
 
 export function ReminderAlert({
-  items,
-  priorityOrder,
+  status,
   reminderMinutes,
-  shipTimeOffsetHours,
   onExportCalendar,
 }: ReminderAlertProps) {
-  const [now, setNow] = useState(() => new Date());
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [notifPermission, setNotifPermission] = useState<NotificationPermission | 'unsupported'>(
     typeof window !== 'undefined' && 'Notification' in window
       ? Notification.permission
       : 'unsupported',
-  );
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(id);
-  }, []);
-
-  const status = useMemo(
-    () => getNowAndNextStatus(items, priorityOrder, now, shipTimeOffsetHours),
-    [items, priorityOrder, now, shipTimeOffsetHours],
   );
 
   const upcomingSoon = status.nextItems.filter(

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { Clock, DoorOpen, Heart, MapPin, Music, Pencil, Search, Sparkles, Users } from 'lucide-react';
 import { AutographBandsPanel } from './AutographBandsPanel';
 import { formatTimeRange, toFestivalMinutes } from '../lib/time';
@@ -32,11 +32,13 @@ export function LineupView({
   onEditTime,
 }: LineupViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearch = useDeferredValue(searchQuery);
   const [kindFilter, setKindFilter] = useState<'all' | 'music' | 'non-music'>('all');
   const [venueFilter, setVenueFilter] = useState<string>('all');
 
   const activeDayObj = catalog.days.find((d) => d.date === selectedDay) ?? catalog.days[0];
-  const isAllDaysSearch = searchQuery.trim().length > 0;
+  const isAllDaysSearch = deferredSearch.trim().length > 0;
+  const savedSet = useMemo(() => new Set(savedEventIds), [savedEventIds]);
 
   const dayShortMap = useMemo(
     () => new Map(catalog.days.map((d) => [d.date, d.shortLabel])),
@@ -56,7 +58,7 @@ export function LineupView({
   }, [crewSchedules]);
 
   const filteredEvents = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearch.trim().toLowerCase();
     return catalog.events
       .map((evt) => {
         const override = timeOverrides[evt.id];
@@ -85,7 +87,7 @@ export function LineupView({
         }
         return toFestivalMinutes(a.effectiveStart) - toFestivalMinutes(b.effectiveStart);
       });
-  }, [catalog.events, timeOverrides, selectedDay, isAllDaysSearch, kindFilter, venueFilter, searchQuery]);
+  }, [catalog.events, timeOverrides, selectedDay, isAllDaysSearch, kindFilter, venueFilter, deferredSearch]);
 
   return (
     <section aria-label="Festival lineup" className="space-y-4">
@@ -206,7 +208,7 @@ export function LineupView({
         <ul className="space-y-3" role="list">
           {filteredEvents.map(
             ({ event, effectiveDay, effectiveStart, effectiveEnd, effectiveVenue, isEdited }) => {
-              const saved = savedEventIds.includes(event.id);
+              const saved = savedSet.has(event.id);
               const crewGoing = crewByEvent.get(event.id) ?? [];
               const hasDoors = Boolean(event.subtitle && /doors/i.test(event.subtitle));
 

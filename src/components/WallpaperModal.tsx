@@ -56,10 +56,19 @@ export function WallpaperModal({
   const handleDownload = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const link = document.createElement('a');
-    link.download = `mysetsaver-${day}.png`;
-    link.href = canvas.toDataURL('image/png');
-    link.click();
+    canvas.toBlob((blob) => {
+      const link = document.createElement('a');
+      link.download = `mysetsaver-${day}.png`;
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        link.href = url;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } else {
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      }
+    }, 'image/png');
   };
 
   const handleNativeShare = async () => {

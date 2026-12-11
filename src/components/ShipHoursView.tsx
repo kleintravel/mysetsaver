@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Anchor,
   Clock,
@@ -19,6 +19,7 @@ interface ShipHoursViewProps {
   selectedDay: string;
   onSelectDay: (day: string) => void;
   shipTimeOffsetHours: number;
+  now: Date;
 }
 
 const CATEGORY_META: Record<
@@ -41,19 +42,18 @@ export function ShipHoursView({
   selectedDay,
   onSelectDay,
   shipTimeOffsetHours,
+  now,
 }: ShipHoursViewProps) {
-  const [now, setNow] = useState(() => new Date());
   const [onlyOpenNow, setOnlyOpenNow] = useState(false);
 
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(id);
-  }, []);
-
-  const dayHours = catalog.dailyHours
-    .filter((h) => h.day === selectedDay)
-    .filter((h) => !onlyOpenNow || isDailyHourOpenNow(h, now, shipTimeOffsetHours))
-    .sort((a, b) => toFestivalMinutes(a.startTime) - toFestivalMinutes(b.startTime));
+  const dayHours = useMemo(
+    () =>
+      catalog.dailyHours
+        .filter((h) => h.day === selectedDay)
+        .filter((h) => !onlyOpenNow || isDailyHourOpenNow(h, now, shipTimeOffsetHours))
+        .sort((a, b) => toFestivalMinutes(a.startTime) - toFestivalMinutes(b.startTime)),
+    [catalog.dailyHours, selectedDay, onlyOpenNow, now, shipTimeOffsetHours],
+  );
 
   return (
     <section aria-label="Daily ship hours and port times" className="space-y-4">
