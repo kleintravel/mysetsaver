@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { CalendarDays, Clock, Compass, Heart, ListMusic, X } from 'lucide-react';
 import { Header } from './components/Header';
 import { InstallBanner } from './components/InstallBanner';
@@ -9,6 +9,7 @@ import { RightNowBanner } from './components/RightNowBanner';
 import { TimelineView } from './components/TimelineView';
 import { useToast } from './components/ToastProvider';
 import { downloadIcsFile, generateIcsCalendar } from './lib/calendar';
+import { checkForAppUpdate, setupAutoReloadOnUpdate } from './lib/pwaUpdate';
 import { decodeShareParam, type SharePayload } from './lib/share';
 
 const DataPrivacyModal = lazy(() =>
@@ -79,6 +80,12 @@ export default function App() {
   const [selectedDay, setSelectedDay] = useState<string>('2027-01-22');
   const [timelineDay, setTimelineDay] = useState<string>('all');
   const [syncing, setSyncing] = useState(false);
+  const catalogRef = useRef<FestivalCatalog | null>(catalog);
+  const lastSyncAttemptRef = useRef<number>(0);
+
+  useEffect(() => {
+    catalogRef.current = catalog;
+  }, [catalog]);
 
   // Modals
   const [cabinModalOpen, setCabinModalOpen] = useState(false);
@@ -108,30 +115,30 @@ export default function App() {
     saveUserState(userState);
   }, [userState]);
 
-  // Online/offline listeners
-  useEffect(() => {
-    const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
-
   const syncSchedule = useCallback(
     async (manual: boolean) => {
-      if (manual && typeof navigator !== 'undefined' && !navigator.onLine) {
-        showToast("You're offline — using your saved schedule", 'info');
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        if (manual) {
+          showToast("You're offline — using your saved schedule", 'info');
+        }
         return;
       }
+
+      lastSyncAttemptRef.current = Date.now();
       setSyncing(true);
+      void checkForAppUpdate();
+
+      const prevCatalog = catalogRef.current;
+
       try {
         let nextCatalog: FestivalCatalog | null = null;
         try {
           const endpoint = manual ? '/api/schedule?refresh=1' : '/api/schedule';
-          const apiRes = await fetch(endpoint);
+          const signal =
+            typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal
+              ? AbortSignal.timeout(manual ? 10_000 : 4_000)
+              : undefined;
+          const apiRes = await fetch(endpoint, { signal });
           const ct = apiRes.headers.get('content-type') ?? '';
           if (apiRes.ok && ct.includes('application/json')) {
             const parsed = FestivalCatalogSchema.safeParse(await apiRes.json());
@@ -147,14 +154,14 @@ export default function App() {
           );
           const sheetResult = await fetchCatalogFromPublicSheet(
             DEFAULT_GOOGLE_SHEET_ID,
-            catalog?.version ?? 1,
+            prevCatalog?.version ?? 1,
           ).catch(() => ({ ok: false as const, error: 'Sheet fetch failed' }));
           if (sheetResult.ok) {
             nextCatalog = sheetResult.catalog;
           }
         }
 
-        if (!nextCatalog && !catalog) {
+        if (!nextCatalog && !prevCatalog) {
           const staticRes = await fetch('/data/schedule.json');
           if (!staticRes.ok) throw new Error(`HTTP ${staticRes.status}`);
           const parsed = FestivalCatalogSchema.safeParse(await staticRes.json());
@@ -166,6 +173,11 @@ export default function App() {
           throw new Error('Could not reach Google Sheet right now');
         }
 
+        const hasScheduleChanged =
+          Boolean(prevCatalog) &&
+          (JSON.stringify(prevCatalog?.events) !== JSON.stringify(nextCatalog.events) ||
+            JSON.stringify(prevCatalog?.dailyHours) !== JSON.stringify(nextCatalog.dailyHours));
+
         setCatalog(nextCatalog);
         saveCachedCatalog(nextCatalog);
         if (nextCatalog.days[0]) {
@@ -176,12 +188,14 @@ export default function App() {
         setLoadError(null);
         if (manual) {
           showToast(`Schedule synced! (${nextCatalog.events.length} events)`, 'success');
+        } else if (hasScheduleChanged) {
+          showToast('Schedule updated with latest changes!', 'success');
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unable to load schedule';
         if (manual) {
           showToast(msg, 'error');
-        } else if (!catalog) {
+        } else if (!prevCatalog) {
           setLoadError(msg);
         }
       } finally {
@@ -189,16 +203,45 @@ export default function App() {
         setSyncing(false);
       }
     },
-    [catalog, showToast],
+    [showToast],
   );
 
-  // Initial sync on first load only (subsequent visits load from localStorage unless user taps Sync)
+  // Auto-reload when a new Service Worker deployment activates
+  useEffect(() => setupAutoReloadOnUpdate(), []);
+
+  // Online/offline listeners + auto-sync when connected or returning after 5+ min
   useEffect(() => {
-    if (!catalog) {
+    const onOnline = () => {
+      setIsOnline(true);
+      void syncSchedule(false);
+    };
+    const onOffline = () => setIsOnline(false);
+    const onVisibilityChange = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        navigator.onLine &&
+        Date.now() - lastSyncAttemptRef.current > 5 * 60_000
+      ) {
+        void syncSchedule(false);
+      }
+    };
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [syncSchedule]);
+
+  // Auto-sync on mount if no cache yet or if device reports online
+  useEffect(() => {
+    if (!catalogRef.current || (typeof navigator !== 'undefined' && navigator.onLine)) {
       void syncSchedule(false);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [syncSchedule]);
 
   // Parse ?share=... query param safely on load
   useEffect(() => {
