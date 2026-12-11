@@ -11,6 +11,7 @@ import {
   toFestivalMinutes,
 } from '../time';
 import { generateIcsCalendar } from '../calendar';
+import { findVenueSpot, getElevatorTip, parseCabinDeck } from '../shipMap';
 import { decodeShareParam, encodeShareUrl } from '../share';
 import {
   createDefaultUserState,
@@ -387,5 +388,17 @@ describe('cruise tight walks & offline ICS calendar', () => {
     expect(ics).toContain('SUMMARY:Yellowcard');
     expect(ics).toContain('TRIGGER:-PT15M');
     expect(ics).toContain('PORT ALERT: Great Stirrup Cay');
+  });
+
+  it('parses cabin deck numbers and maps venues on Norwegian Joy', () => {
+    expect(parseCabinDeck('11204')).toBe(11);
+    expect(parseCabinDeck('8142')).toBe(8);
+    expect(parseCabinDeck('')).toBeNull();
+
+    const theater = findVenueSpot('Joy Theater');
+    expect(theater?.deck).toBe(7);
+    expect(theater?.zone).toBe('FWD');
+    expect(getElevatorTip('FWD', 11, 7)).toContain('Forward');
+    expect(getElevatorTip('FWD', 11, 7)).toContain('down 4 decks');
   });
 });

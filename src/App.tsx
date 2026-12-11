@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { CalendarDays, Clock, ListMusic } from 'lucide-react';
+import { CalendarDays, Clock, Compass, ListMusic } from 'lucide-react';
 import { AdminView } from './components/AdminView';
 import { DataPrivacyModal } from './components/DataPrivacyModal';
 import { EditTimeModal } from './components/EditTimeModal';
@@ -13,6 +13,7 @@ import { ReminderAlert } from './components/ReminderAlert';
 import { RightNowBanner } from './components/RightNowBanner';
 import { ShareModal } from './components/ShareModal';
 import { ShipHoursView } from './components/ShipHoursView';
+import { ShipMapView } from './components/ShipMapView';
 import { TimelineView } from './components/TimelineView';
 import { useToast } from './components/ToastProvider';
 import { WallpaperModal } from './components/WallpaperModal';
@@ -47,7 +48,8 @@ export default function App() {
   );
 
   const [userState, setUserState] = useState<UserLocalState>(() => loadUserState());
-  const [activeTab, setActiveTab] = useState<'lineup' | 'timeline' | 'hours'>('lineup');
+  const [activeTab, setActiveTab] = useState<'lineup' | 'timeline' | 'hours' | 'map'>('lineup');
+  const [mapVenue, setMapVenue] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string>('2027-01-22');
   const [timelineDay, setTimelineDay] = useState<string>('all');
   const [isAdminRoute, setIsAdminRoute] = useState(
@@ -214,6 +216,12 @@ export default function App() {
         : allTimelineItems.filter((item) => item.day === timelineDay);
     return sortTimelineItems(filtered, 'time', userState.priorityOrder, allClashes);
   }, [allTimelineItems, timelineDay, userState.priorityOrder, allClashes]);
+
+  const openVenueOnMap = (venue: string) => {
+    setMapVenue(venue);
+    setActiveTab('map');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const navigateTo = (path: string) => {
     window.history.pushState({}, '', path);
@@ -514,6 +522,7 @@ export default function App() {
                 crewSchedules={userState.crewSchedules ?? []}
                 autographPicks={userState.autographPicks ?? {}}
                 onToggleAutographBand={handleToggleAutographBand}
+                onOpenVenueOnMap={openVenueOnMap}
                 onToggleSave={toggleSaveEvent}
                 onEditTime={(evt) => setEditingEvent(evt)}
               />
@@ -532,6 +541,7 @@ export default function App() {
                 crewSchedules={userState.crewSchedules ?? []}
                 autographPicks={userState.autographPicks ?? {}}
                 onToggleAutographBand={handleToggleAutographBand}
+                onOpenVenueOnMap={openVenueOnMap}
                 onToggleSeen={handleToggleSeen}
                 onPromoteConflictPick={handlePromoteConflictPick}
                 onOpenAddPersonal={() => {
@@ -558,6 +568,14 @@ export default function App() {
                 onSelectDay={setSelectedDay}
               />
             )}
+
+            {activeTab === 'map' && (
+              <ShipMapView
+                catalog={catalog}
+                cabinNumber={userState.cabinNumber}
+                initialVenue={mapVenue}
+              />
+            )}
           </>
         )}
       </main>
@@ -568,7 +586,7 @@ export default function App() {
           aria-label="Primary navigation"
           className="fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-page)]/95 backdrop-blur-md"
         >
-          <div className="max-w-4xl mx-auto grid grid-cols-3">
+          <div className="max-w-4xl mx-auto grid grid-cols-4">
             <button
               type="button"
               onClick={() => setActiveTab('lineup')}
@@ -613,6 +631,19 @@ export default function App() {
             >
               <Clock className="w-5 h-5" aria-hidden="true" />
               <span>Ship Hours</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('map')}
+              className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-bold transition-colors ${
+                activeTab === 'map'
+                  ? 'text-[var(--accent-pink-hover)]'
+                  : 'text-[var(--text-muted)] hover:text-white'
+              }`}
+            >
+              <Compass className="w-5 h-5" aria-hidden="true" />
+              <span>Ship Map</span>
             </button>
           </div>
         </nav>

@@ -13,6 +13,7 @@ interface LineupViewProps {
   crewSchedules: CrewMember[];
   autographPicks: Record<string, string[]>;
   onToggleAutographBand: (eventId: string, band: string) => void;
+  onOpenVenueOnMap: (venue: string) => void;
   onToggleSave: (eventId: string) => void;
   onEditTime: (event: ScheduleEvent) => void;
 }
@@ -26,6 +27,7 @@ export function LineupView({
   crewSchedules,
   autographPicks,
   onToggleAutographBand,
+  onOpenVenueOnMap,
   onToggleSave,
   onEditTime,
 }: LineupViewProps) {
@@ -268,11 +270,17 @@ export function LineupView({
                           <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                           {formatTimeRange(effectiveStart, effectiveEnd)}
                         </span>
-                        <span className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onOpenVenueOnMap(effectiveVenue)}
+                          className="inline-flex items-center gap-1.5 hover:text-[var(--accent-mint)] hover:underline text-left"
+                        >
                           <MapPin className="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-                          {effectiveVenue}
-                          {event.venueLocation ? ` (${event.venueLocation})` : ''}
-                        </span>
+                          <span>
+                            {effectiveVenue}
+                            {event.venueLocation ? ` (${event.venueLocation})` : ''}
+                          </span>
+                        </button>
                       </div>
 
                       {crewGoing.length > 0 && (

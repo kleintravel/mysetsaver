@@ -40,6 +40,7 @@ interface TimelineViewProps {
   crewSchedules: CrewMember[];
   autographPicks: Record<string, string[]>;
   onToggleAutographBand: (eventId: string, band: string) => void;
+  onOpenVenueOnMap: (venue: string) => void;
   onToggleSeen: (id: string) => void;
   onPromoteConflictPick: (id: string, peerIds: string[]) => void;
   onOpenAddPersonal: () => void;
@@ -64,6 +65,7 @@ export function TimelineView({
   crewSchedules,
   autographPicks,
   onToggleAutographBand,
+  onOpenVenueOnMap,
   onToggleSeen,
   onPromoteConflictPick,
   onOpenAddPersonal,
@@ -305,11 +307,17 @@ export function TimelineView({
                         <Clock className="w-3.5 h-3.5" aria-hidden="true" />
                         {formatTimeRange(item.startTime, item.endTime)}
                       </span>
-                      <span className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onOpenVenueOnMap(item.venue)}
+                        className="inline-flex items-center gap-1.5 hover:text-[var(--accent-mint)] hover:underline text-left"
+                      >
                         <MapPin className="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-                        {item.venue}
-                        {item.venueLocation ? ` (${item.venueLocation})` : ''}
-                      </span>
+                        <span>
+                          {item.venue}
+                          {item.venueLocation ? ` (${item.venueLocation})` : ''}
+                        </span>
+                      </button>
                     </div>
 
                     {crewGoing.length > 0 && (
