@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { CalendarDays, Clock, Compass, Heart, ListMusic, X } from 'lucide-react';
-import { AdminView } from './components/AdminView';
 import { DataPrivacyModal } from './components/DataPrivacyModal';
 import { EditTimeModal } from './components/EditTimeModal';
 import { Header } from './components/Header';
@@ -20,6 +19,7 @@ import { useToast } from './components/ToastProvider';
 import { WallpaperModal } from './components/WallpaperModal';
 import { downloadIcsFile, generateIcsCalendar } from './lib/calendar';
 import { decodeShareParam, type SharePayload } from './lib/share';
+import { DEFAULT_GOOGLE_SHEET_ID, fetchCatalogFromPublicSheet } from './lib/sheetSync';
 import {
   createDefaultUserState,
   loadCachedCatalog,
@@ -53,9 +53,7 @@ export default function App() {
   const [mapVenue, setMapVenue] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string>('2027-01-22');
   const [timelineDay, setTimelineDay] = useState<string>('all');
-  const [isAdminRoute, setIsAdminRoute] = useState(
-    typeof window !== 'undefined' && window.location.pathname.startsWith('/admin'),
-  );
+  const [syncing, setSyncing] = useState(false);
 
   // Modals
   const [cabinModalOpen, setCabinModalOpen] = useState(false);
@@ -97,58 +95,81 @@ export default function App() {
     };
   }, []);
 
-  // Browser back/forward for /admin
-  useEffect(() => {
-    const onPop = () => {
-      setIsAdminRoute(window.location.pathname.startsWith('/admin'));
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
-
-  // Fetch schedule from Cloudflare Pages Function (/api/schedule) with static fallback (/data/schedule.json)
-  useEffect(() => {
-    let active = true;
-    async function fetchCatalog() {
+  const syncSchedule = useCallback(
+    async (manual: boolean) => {
+      if (manual && typeof navigator !== 'undefined' && !navigator.onLine) {
+        showToast("You're offline — using your saved schedule", 'info');
+        return;
+      }
+      setSyncing(true);
       try {
-        let json: unknown;
+        let nextCatalog: FestivalCatalog | null = null;
         try {
-          const apiRes = await fetch('/api/schedule');
+          const endpoint = manual ? '/api/schedule?refresh=1' : '/api/schedule';
+          const apiRes = await fetch(endpoint);
           const ct = apiRes.headers.get('content-type') ?? '';
           if (apiRes.ok && ct.includes('application/json')) {
-            json = await apiRes.json();
-          } else {
-            throw new Error('Fallback to static schedule');
+            const parsed = FestivalCatalogSchema.safeParse(await apiRes.json());
+            if (parsed.success) nextCatalog = parsed.data;
           }
         } catch {
+          // Fall through to direct Google Sheet or static fallback
+        }
+
+        if (!nextCatalog) {
+          const sheetResult = await fetchCatalogFromPublicSheet(
+            DEFAULT_GOOGLE_SHEET_ID,
+            catalog?.version ?? 1,
+          ).catch(() => ({ ok: false as const, error: 'Sheet fetch failed' }));
+          if (sheetResult.ok) {
+            nextCatalog = sheetResult.catalog;
+          }
+        }
+
+        if (!nextCatalog && !catalog) {
           const staticRes = await fetch('/data/schedule.json');
           if (!staticRes.ok) throw new Error(`HTTP ${staticRes.status}`);
-          json = await staticRes.json();
+          const parsed = FestivalCatalogSchema.safeParse(await staticRes.json());
+          if (!parsed.success) throw new Error('Invalid festival catalog schema');
+          nextCatalog = parsed.data;
         }
-        const parsed = FestivalCatalogSchema.safeParse(json);
-        if (!parsed.success) throw new Error('Invalid festival catalog schema');
-        if (!active) return;
-        setCatalog(parsed.data);
-        saveCachedCatalog(parsed.data);
-        if (parsed.data.days[0]) {
+
+        if (!nextCatalog) {
+          throw new Error('Could not reach Google Sheet right now');
+        }
+
+        setCatalog(nextCatalog);
+        saveCachedCatalog(nextCatalog);
+        if (nextCatalog.days[0]) {
           setSelectedDay((prev) =>
-            parsed.data.days.some((d) => d.date === prev) ? prev : parsed.data.days[0].date,
+            nextCatalog.days.some((d) => d.date === prev) ? prev : nextCatalog.days[0].date,
           );
         }
         setLoadError(null);
+        if (manual) {
+          showToast(`Schedule synced! (${nextCatalog.events.length} events)`, 'success');
+        }
       } catch (err) {
-        if (!active) return;
-        if (!catalog) {
-          setLoadError(err instanceof Error ? err.message : 'Unable to load schedule');
+        const msg = err instanceof Error ? err.message : 'Unable to load schedule';
+        if (manual) {
+          showToast(msg, 'error');
+        } else if (!catalog) {
+          setLoadError(msg);
         }
       } finally {
-        if (active) setLoading(false);
+        setLoading(false);
+        setSyncing(false);
       }
+    },
+    [catalog, showToast],
+  );
+
+  // Initial sync on first load only (subsequent visits load from localStorage unless user taps Sync)
+  useEffect(() => {
+    if (!loadCachedCatalog()) {
+      void syncSchedule(false);
     }
-    fetchCatalog();
-    return () => {
-      active = false;
-    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Parse ?share=... query param safely on load
@@ -232,11 +253,6 @@ export default function App() {
     setMapVenue(venue);
     setActiveTab('map');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const navigateTo = (path: string) => {
-    window.history.pushState({}, '', path);
-    setIsAdminRoute(path.startsWith('/admin'));
   };
 
   const toggleSaveEvent = (eventId: string) => {
@@ -503,7 +519,8 @@ export default function App() {
         shipName={catalog.shipName}
         cabinNumber={userState.cabinNumber}
         isOnline={isOnline}
-        isAdminRoute={isAdminRoute}
+        isSyncing={syncing}
+        lastSyncedAt={catalog.updatedAt}
         sunlightMode={Boolean(userState.sunlightMode)}
         onToggleSunlight={() =>
           setUserState((prev) => ({ ...prev, sunlightMode: !prev.sunlightMode }))
@@ -518,21 +535,12 @@ export default function App() {
         onOpenShare={() => setShareModalOpen(true)}
         onOpenWallpaper={() => setWallpaperModalOpen(true)}
         onOpenPrivacy={() => setPrivacyModalOpen(true)}
-        onNavigateAdmin={() => navigateTo('/admin')}
-        onNavigateHome={() => navigateTo('/')}
+        onSyncSchedule={() => void syncSchedule(true)}
+        onNavigateHome={() => setActiveTab('lineup')}
       />
 
       <main id="main-content" tabIndex={-1} className="flex-1 max-w-4xl w-full mx-auto px-4 py-5 pb-24">
-        {isAdminRoute ? (
-          <AdminView
-            catalog={catalog}
-            onUpdateCatalog={(next) => {
-              setCatalog(next);
-              saveCachedCatalog(next);
-            }}
-          />
-        ) : (
-          <>
+        <>
             <InstallBanner
               dismissed={Boolean(userState.dismissedInstallPrompt)}
               onDismiss={() =>
@@ -662,15 +670,13 @@ export default function App() {
               </aside>
             )}
           </>
-        )}
       </main>
 
       {/* Mobile-first Bottom Navigation */}
-      {!isAdminRoute && (
-        <nav
-          aria-label="Primary navigation"
-          className="fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-page)]/95 backdrop-blur-md"
-        >
+      <nav
+        aria-label="Primary navigation"
+        className="fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border-subtle)] bg-[var(--bg-page)]/95 backdrop-blur-md"
+      >
           <div className="max-w-4xl mx-auto grid grid-cols-4">
             <button
               type="button"
@@ -732,7 +738,6 @@ export default function App() {
             </button>
           </div>
         </nav>
-      )}
 
       {/* Cabin Modal */}
       <ModalDialog

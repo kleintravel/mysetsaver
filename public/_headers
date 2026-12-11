@@ -5,8 +5,3 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Strict-Transport-Security: max-age=31536000; includeSubDomains
-
-/api/admin/*
-  Cache-Control: no-store, no-cache, must-revalidate
-  Pragma: no-cache
-  X-Robots-Tag: noindex, nofollow

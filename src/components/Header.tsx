@@ -5,8 +5,8 @@ import {
   HelpCircle,
   ImageDown,
   Moon,
+  RefreshCw,
   Share2,
-  ShieldCheck,
   Sun,
   Wifi,
   WifiOff,
@@ -17,7 +17,8 @@ interface HeaderProps {
   shipName: string;
   cabinNumber: string;
   isOnline: boolean;
-  isAdminRoute: boolean;
+  isSyncing: boolean;
+  lastSyncedAt?: string;
   sunlightMode: boolean;
   onToggleSunlight: () => void;
   onOpenHelp: () => void;
@@ -25,7 +26,7 @@ interface HeaderProps {
   onOpenShare: () => void;
   onOpenWallpaper: () => void;
   onOpenPrivacy: () => void;
-  onNavigateAdmin: () => void;
+  onSyncSchedule: () => void;
   onNavigateHome: () => void;
 }
 
@@ -34,7 +35,8 @@ export function Header({
   shipName,
   cabinNumber,
   isOnline,
-  isAdminRoute,
+  isSyncing,
+  lastSyncedAt,
   sunlightMode,
   onToggleSunlight,
   onOpenHelp,
@@ -42,7 +44,7 @@ export function Header({
   onOpenShare,
   onOpenWallpaper,
   onOpenPrivacy,
-  onNavigateAdmin,
+  onSyncSchedule,
   onNavigateHome,
 }: HeaderProps) {
   return (
@@ -99,80 +101,82 @@ export function Header({
             <span>{cabinNumber.trim() ? `Cabin ${cabinNumber.trim()}` : 'Set Cabin'}</span>
           </button>
 
-          {!isAdminRoute && (
-            <>
-              <button
-                type="button"
-                onClick={onOpenWallpaper}
-                title="Export phone lock screen wallpaper"
-                aria-label="Export phone wallpaper"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-white transition-colors"
-              >
-                <ImageDown className="w-4 h-4 text-[var(--accent-mint)]" aria-hidden="true" />
-                <span className="hidden sm:inline">Wallpaper</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenShare}
-                title="Share schedule via QR code or link"
-                aria-label="Share schedule"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-white transition-colors"
-              >
-                <Share2 className="w-4 h-4 text-[var(--accent-pink)]" aria-hidden="true" />
-                <span className="hidden sm:inline">Share</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenPrivacy}
-                title="View local storage & purge data"
-                aria-label="My local data and privacy"
-                className="inline-flex items-center justify-center p-2 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-white transition-colors"
-              >
-                <Database className="w-4 h-4" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                onClick={onToggleSunlight}
-                aria-pressed={sunlightMode}
-                title={sunlightMode ? 'Switch to Dark Mode' : 'Switch to Pool Deck Sunlight Mode'}
-                aria-label={sunlightMode ? 'Switch to dark mode' : 'Switch to sunlight mode'}
-                className="inline-flex items-center justify-center p-2 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--accent-gold)] hover:bg-[var(--bg-card-hover)] transition-colors"
-              >
-                {sunlightMode ? (
-                  <Moon className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <Sun className="w-4 h-4" aria-hidden="true" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={onOpenHelp}
-                title="Quick Cruise Guide"
-                aria-label="Quick cruise guide"
-                className="inline-flex items-center justify-center p-2 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-white transition-colors"
-              >
-                <HelpCircle className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            onClick={onOpenWallpaper}
+            title="Export phone lock screen wallpaper"
+            aria-label="Export phone wallpaper"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-white transition-colors"
+          >
+            <ImageDown className="w-4 h-4 text-[var(--accent-mint)]" aria-hidden="true" />
+            <span className="hidden sm:inline">Wallpaper</span>
+          </button>
 
           <button
             type="button"
-            onClick={isAdminRoute ? onNavigateHome : onNavigateAdmin}
-            title={isAdminRoute ? 'Back to schedule' : 'Admin schedule builder'}
-            aria-label={isAdminRoute ? 'Back to schedule' : 'Admin'}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-              isAdminRoute
-                ? 'bg-[var(--accent-mint)] border-[var(--accent-mint)] text-[var(--bg-void)]'
-                : 'bg-[var(--bg-card)] border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-white hover:bg-[var(--bg-card-hover)]'
-            }`}
+            onClick={onOpenShare}
+            title="Share schedule via QR code or link"
+            aria-label="Share schedule"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-white transition-colors"
           >
-            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="hidden sm:inline">{isAdminRoute ? 'App' : 'Admin'}</span>
+            <Share2 className="w-4 h-4 text-[var(--accent-pink)]" aria-hidden="true" />
+            <span className="hidden sm:inline">Share</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onSyncSchedule}
+            disabled={isSyncing || !isOnline}
+            title={
+              !isOnline
+                ? 'Offline — reconnect to sync schedule'
+                : lastSyncedAt
+                  ? `Sync latest schedule from Google Sheet (last synced ${new Date(lastSyncedAt).toLocaleString()})`
+                  : 'Sync latest schedule from Google Sheet'
+            }
+            aria-label="Sync schedule"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-white transition-colors disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 text-[var(--accent-mint)] ${isSyncing ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            <span className="hidden sm:inline">{isSyncing ? 'Syncing…' : 'Sync'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenPrivacy}
+            title="View local storage & purge data"
+            aria-label="My local data and privacy"
+            className="inline-flex items-center justify-center p-2 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-white transition-colors"
+          >
+            <Database className="w-4 h-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleSunlight}
+            aria-pressed={sunlightMode}
+            title={sunlightMode ? 'Switch to Dark Mode' : 'Switch to Pool Deck Sunlight Mode'}
+            aria-label={sunlightMode ? 'Switch to dark mode' : 'Switch to sunlight mode'}
+            className="inline-flex items-center justify-center p-2 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--accent-gold)] hover:bg-[var(--bg-card-hover)] transition-colors"
+          >
+            {sunlightMode ? (
+              <Moon className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <Sun className="w-4 h-4" aria-hidden="true" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            title="Quick Cruise Guide"
+            aria-label="Quick cruise guide"
+            className="inline-flex items-center justify-center p-2 rounded-full bg-[var(--bg-card)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)] hover:text-white transition-colors"
+          >
+            <HelpCircle className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </div>
