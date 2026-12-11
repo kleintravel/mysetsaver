@@ -580,6 +580,43 @@ export default function App() {
 
       <main id="main-content" tabIndex={-1} className="flex-1 max-w-4xl w-full mx-auto px-4 py-5 pb-24">
         <>
+            {!userState.dismissedTipBanner && (
+              <aside
+                aria-label="Support the developer"
+                className="mb-4 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] px-4 py-3 flex items-center justify-between gap-3 text-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <Heart className="w-4 h-4 text-[var(--accent-pink)] shrink-0" aria-hidden="true" />
+                  <span className="text-[var(--text-secondary)]">
+                    Free &amp; ad-free for E.N.D. cruisers — buy the dev a drink?
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <a
+                    href="https://venmo.com/u/cmhgeek"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() =>
+                      setUserState((prev) => ({ ...prev, dismissedTipBanner: true }))
+                    }
+                    className="px-3 py-1.5 rounded-xl text-[11px] font-extrabold bg-[var(--accent-pink)] text-white hover:bg-[var(--accent-pink-hover)]"
+                  >
+                    Tip @cmhgeek
+                  </a>
+                  <button
+                    type="button"
+                    aria-label="Dismiss tip banner"
+                    onClick={() =>
+                      setUserState((prev) => ({ ...prev, dismissedTipBanner: true }))
+                    }
+                    className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-white"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </aside>
+            )}
+
             <InstallBanner
               dismissed={Boolean(userState.dismissedInstallPrompt)}
               onDismiss={() =>
@@ -681,43 +718,6 @@ export default function App() {
                   />
                 )}
               </Suspense>
-            )}
-
-            {!userState.dismissedTipBanner && (
-              <aside
-                aria-label="Support the developer"
-                className="mt-6 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] px-4 py-3 flex items-center justify-between gap-3 text-xs"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <Heart className="w-4 h-4 text-[var(--accent-pink)] shrink-0" aria-hidden="true" />
-                  <span className="text-[var(--text-secondary)]">
-                    Free &amp; ad-free for E.N.D. cruisers — buy the dev a drink?
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <a
-                    href="https://venmo.com/u/cmhgeek"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() =>
-                      setUserState((prev) => ({ ...prev, dismissedTipBanner: true }))
-                    }
-                    className="px-3 py-1.5 rounded-xl text-[11px] font-extrabold bg-[var(--accent-pink)] text-white hover:bg-[var(--accent-pink-hover)]"
-                  >
-                    Tip @cmhgeek
-                  </a>
-                  <button
-                    type="button"
-                    aria-label="Dismiss tip banner"
-                    onClick={() =>
-                      setUserState((prev) => ({ ...prev, dismissedTipBanner: true }))
-                    }
-                    className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-white"
-                  >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              </aside>
             )}
           </>
       </main>
