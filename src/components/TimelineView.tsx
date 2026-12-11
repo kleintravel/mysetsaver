@@ -328,8 +328,17 @@ export function TimelineView({
                     )}
 
                     {item.notes &&
-                      (catalogEvt?.category === 'Autograph Session' || /autograph/i.test(item.title) ? (
+                      (catalogEvt?.category === 'Autograph Session' ||
+                      /autograph/i.test(item.title) ||
+                      catalogEvt?.category === 'Comedy' ||
+                      /misery loves comedy/i.test(item.title) ? (
                         <AutographBandsPanel
+                          mode={
+                            catalogEvt?.category === 'Comedy' ||
+                            /misery loves comedy/i.test(item.title)
+                              ? 'comedy'
+                              : 'autograph'
+                          }
                           eventId={item.id}
                           notes={item.notes}
                           selectedBands={autographPicks[item.id] ?? []}

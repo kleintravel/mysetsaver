@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, PenTool } from 'lucide-react';
+import { ChevronDown, ChevronUp, Mic, PenTool } from 'lucide-react';
 
 interface AutographBandsPanelProps {
   eventId: string;
@@ -7,6 +7,7 @@ interface AutographBandsPanelProps {
   selectedBands: string[];
   onToggleBand: (eventId: string, band: string) => void;
   defaultExpanded?: boolean;
+  mode?: 'autograph' | 'comedy';
 }
 
 interface BandGroup {
@@ -14,7 +15,7 @@ interface BandGroup {
   bands: string[];
 }
 
-function parseBandGroups(notes?: string): BandGroup[] {
+function parseBandGroups(notes?: string, fallbackRoom = 'Signing'): BandGroup[] {
   if (!notes?.trim()) return [];
   const sections = notes.split('|').map((s) => s.trim()).filter(Boolean);
   return sections
@@ -30,7 +31,7 @@ function parseBandGroups(notes?: string): BandGroup[] {
         return { room, bands };
       }
       return {
-        room: 'Signing',
+        room: fallbackRoom,
         bands: sec
           .split(',')
           .map((b) => b.trim())
@@ -46,10 +47,15 @@ export function AutographBandsPanel({
   selectedBands,
   onToggleBand,
   defaultExpanded = false,
+  mode = 'autograph',
 }: AutographBandsPanelProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const isComedy = mode === 'comedy';
 
-  const groups = useMemo(() => parseBandGroups(notes), [notes]);
+  const groups = useMemo(
+    () => parseBandGroups(notes, isComedy ? 'Comedians' : 'Signing'),
+    [notes, isComedy],
+  );
   const totalBands = useMemo(
     () => groups.reduce((acc, g) => acc + g.bands.length, 0),
     [groups],
@@ -66,8 +72,12 @@ export function AutographBandsPanel({
           onClick={() => setExpanded((v) => !v)}
           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[var(--bg-page)] border border-[var(--border-subtle)] text-[var(--accent-mint)] hover:border-[var(--accent-mint)] transition-colors"
         >
-          <PenTool className="w-3 h-3" aria-hidden="true" />
-          <span>{totalBands} bands signing</span>
+          {isComedy ? (
+            <Mic className="w-3 h-3" aria-hidden="true" />
+          ) : (
+            <PenTool className="w-3 h-3" aria-hidden="true" />
+          )}
+          <span>{isComedy ? `${totalBands} comedians` : `${totalBands} bands signing`}</span>
           {expanded ? (
             <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
           ) : (
@@ -77,7 +87,7 @@ export function AutographBandsPanel({
 
         {selectedBands.length > 0 && (
           <span className="text-[11px] font-bold text-[var(--accent-pink-hover)]">
-            Lining up for: {selectedBands.join(', ')}
+            {isComedy ? 'Watching' : 'Lining up for'}: {selectedBands.join(', ')}
           </span>
         )}
       </div>
@@ -85,7 +95,9 @@ export function AutographBandsPanel({
       {expanded && (
         <div className="rounded-xl bg-[var(--bg-void)]/70 border border-[var(--border-subtle)] p-3 space-y-2.5">
           <p className="text-[11px] text-[var(--text-muted)]">
-            Tap the bands you want to get signed (auto-saves this session to My Timeline):
+            {isComedy
+              ? 'Tap the comedians you want to see (auto-saves this show to My Timeline):'
+              : 'Tap the bands you want to get signed (auto-saves this session to My Timeline):'}
           </p>
           {groups.map((group) => (
             <div key={group.room} className="space-y-1.5">

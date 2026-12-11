@@ -292,9 +292,17 @@ export function LineupView({
                         </div>
                       )}
 
-                      {(event.category === 'Autograph Session' || /autograph/i.test(event.title)) &&
+                      {(event.category === 'Autograph Session' ||
+                        /autograph/i.test(event.title) ||
+                        event.category === 'Comedy' ||
+                        /misery loves comedy/i.test(event.title)) &&
                         event.notes && (
                           <AutographBandsPanel
+                            mode={
+                              event.category === 'Comedy' || /misery loves comedy/i.test(event.title)
+                                ? 'comedy'
+                                : 'autograph'
+                            }
                             eventId={event.id}
                             notes={event.notes}
                             selectedBands={autographPicks[event.id] ?? []}

@@ -497,7 +497,8 @@
       "endTime": "20:45",
       "venue": "Q Texas Smokehouse",
       "venueLocation": "Deck 6, FWD",
-      "category": "Comedy"
+      "category": "Comedy",
+      "notes": "Comedians: Chad Goes Deep, Dedrick Flynn, Mat Edgar, Myles Anderson"
     },
     {
       "id": "evt-221",
@@ -552,7 +553,8 @@
       "endTime": "23:00",
       "venue": "Q Texas Smokehouse",
       "venueLocation": "Deck 6, FWD",
-      "category": "Comedy"
+      "category": "Comedy",
+      "notes": "Comedians: Carly Anderson, Uncle Lazer, Dedrick Flynn, Myles Anderson"
     },
     {
       "id": "evt-226",
@@ -697,7 +699,8 @@
       "endTime": "20:45",
       "venue": "Q Texas Smokehouse",
       "venueLocation": "Deck 6, FWD",
-      "category": "Comedy"
+      "category": "Comedy",
+      "notes": "Comedians: Carly Anderson, Uncle Lazer, Dedrick Flynn, Mat Edgar"
     },
     {
       "id": "evt-307",
@@ -764,7 +767,8 @@
       "endTime": "23:00",
       "venue": "Q Texas Smokehouse",
       "venueLocation": "Deck 6, FWD",
-      "category": "Comedy"
+      "category": "Comedy",
+      "notes": "Comedians: Chad Goes Deep, Uncle Lazer, Mat Edgar, Myles Anderson"
     },
     {
       "id": "evt-313",
