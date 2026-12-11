@@ -1,25 +1,43 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { CalendarDays, Clock, Compass, Heart, ListMusic, X } from 'lucide-react';
-import { DataPrivacyModal } from './components/DataPrivacyModal';
-import { EditTimeModal } from './components/EditTimeModal';
 import { Header } from './components/Header';
-import { HelpModal } from './components/HelpModal';
-import { ImportShareModal } from './components/ImportShareModal';
 import { InstallBanner } from './components/InstallBanner';
 import { LineupView } from './components/LineupView';
 import { ModalDialog } from './components/ModalDialog';
-import { PersonalItemModal } from './components/PersonalItemModal';
 import { ReminderAlert } from './components/ReminderAlert';
 import { RightNowBanner } from './components/RightNowBanner';
-import { ShareModal } from './components/ShareModal';
-import { ShipHoursView } from './components/ShipHoursView';
-import { ShipMapView } from './components/ShipMapView';
 import { TimelineView } from './components/TimelineView';
 import { useToast } from './components/ToastProvider';
-import { WallpaperModal } from './components/WallpaperModal';
 import { downloadIcsFile, generateIcsCalendar } from './lib/calendar';
 import { decodeShareParam, type SharePayload } from './lib/share';
-import { DEFAULT_GOOGLE_SHEET_ID, fetchCatalogFromPublicSheet } from './lib/sheetSync';
+
+const DataPrivacyModal = lazy(() =>
+  import('./components/DataPrivacyModal').then((m) => ({ default: m.DataPrivacyModal })),
+);
+const EditTimeModal = lazy(() =>
+  import('./components/EditTimeModal').then((m) => ({ default: m.EditTimeModal })),
+);
+const HelpModal = lazy(() =>
+  import('./components/HelpModal').then((m) => ({ default: m.HelpModal })),
+);
+const ImportShareModal = lazy(() =>
+  import('./components/ImportShareModal').then((m) => ({ default: m.ImportShareModal })),
+);
+const PersonalItemModal = lazy(() =>
+  import('./components/PersonalItemModal').then((m) => ({ default: m.PersonalItemModal })),
+);
+const ShareModal = lazy(() =>
+  import('./components/ShareModal').then((m) => ({ default: m.ShareModal })),
+);
+const ShipHoursView = lazy(() =>
+  import('./components/ShipHoursView').then((m) => ({ default: m.ShipHoursView })),
+);
+const ShipMapView = lazy(() =>
+  import('./components/ShipMapView').then((m) => ({ default: m.ShipMapView })),
+);
+const WallpaperModal = lazy(() =>
+  import('./components/WallpaperModal').then((m) => ({ default: m.WallpaperModal })),
+);
 import {
   createDefaultUserState,
   loadCachedCatalog,
@@ -124,6 +142,9 @@ export default function App() {
         }
 
         if (!nextCatalog) {
+          const { DEFAULT_GOOGLE_SHEET_ID, fetchCatalogFromPublicSheet } = await import(
+            './lib/sheetSync'
+          );
           const sheetResult = await fetchCatalogFromPublicSheet(
             DEFAULT_GOOGLE_SHEET_ID,
             catalog?.version ?? 1,
@@ -634,22 +655,32 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'hours' && (
-              <ShipHoursView
-                catalog={catalog}
-                selectedDay={selectedDay}
-                onSelectDay={setSelectedDay}
-                shipTimeOffsetHours={userState.shipTimeOffsetHours ?? 0}
-                now={liveNow}
-              />
-            )}
+            {(activeTab === 'hours' || activeTab === 'map') && (
+              <Suspense
+                fallback={
+                  <div className="py-10 text-center text-xs text-[var(--text-muted)]">
+                    Loading…
+                  </div>
+                }
+              >
+                {activeTab === 'hours' && (
+                  <ShipHoursView
+                    catalog={catalog}
+                    selectedDay={selectedDay}
+                    onSelectDay={setSelectedDay}
+                    shipTimeOffsetHours={userState.shipTimeOffsetHours ?? 0}
+                    now={liveNow}
+                  />
+                )}
 
-            {activeTab === 'map' && (
-              <ShipMapView
-                catalog={catalog}
-                cabinNumber={userState.cabinNumber}
-                initialVenue={mapVenue}
-              />
+                {activeTab === 'map' && (
+                  <ShipMapView
+                    catalog={catalog}
+                    cabinNumber={userState.cabinNumber}
+                    initialVenue={mapVenue}
+                  />
+                )}
+              </Suspense>
             )}
 
             {!userState.dismissedTipBanner && (
@@ -830,68 +861,84 @@ export default function App() {
         </form>
       </ModalDialog>
 
-      <PersonalItemModal
-        open={personalModalOpen}
-        onClose={() => setPersonalModalOpen(false)}
-        days={catalog.days}
-        specialtyDiningOptions={catalog.specialtyDiningOptions}
-        defaultDay={timelineDay === 'all' ? selectedDay : timelineDay}
-        editingItem={editingPersonal}
-        onSave={handleSavePersonal}
-      />
+      <Suspense fallback={null}>
+        {personalModalOpen && (
+          <PersonalItemModal
+            open={personalModalOpen}
+            onClose={() => setPersonalModalOpen(false)}
+            days={catalog.days}
+            specialtyDiningOptions={catalog.specialtyDiningOptions}
+            defaultDay={timelineDay === 'all' ? selectedDay : timelineDay}
+            editingItem={editingPersonal}
+            onSave={handleSavePersonal}
+          />
+        )}
 
-      <EditTimeModal
-        open={Boolean(editingEvent)}
-        onClose={() => setEditingEvent(null)}
-        event={editingEvent}
-        days={catalog.days}
-        venues={catalog.venues}
-        existingOverride={editingEvent ? userState.timeOverrides[editingEvent.id] : undefined}
-        onSaveOverride={handleSaveOverride}
-        onRevertOverride={handleRevertOverride}
-      />
+        {Boolean(editingEvent) && (
+          <EditTimeModal
+            open={Boolean(editingEvent)}
+            onClose={() => setEditingEvent(null)}
+            event={editingEvent}
+            days={catalog.days}
+            venues={catalog.venues}
+            existingOverride={editingEvent ? userState.timeOverrides[editingEvent.id] : undefined}
+            onSaveOverride={handleSaveOverride}
+            onRevertOverride={handleRevertOverride}
+          />
+        )}
 
-      <WallpaperModal
-        open={wallpaperModalOpen}
-        onClose={() => setWallpaperModalOpen(false)}
-        catalog={catalog}
-        defaultDay={activeTab === 'timeline' && timelineDay !== 'all' ? timelineDay : selectedDay}
-        allTimelineItems={allTimelineItems}
-        clashes={allClashes}
-        conflictRanks={conflictRanks}
-        cabinNumber={userState.cabinNumber}
-      />
+        {wallpaperModalOpen && (
+          <WallpaperModal
+            open={wallpaperModalOpen}
+            onClose={() => setWallpaperModalOpen(false)}
+            catalog={catalog}
+            defaultDay={activeTab === 'timeline' && timelineDay !== 'all' ? timelineDay : selectedDay}
+            allTimelineItems={allTimelineItems}
+            clashes={allClashes}
+            conflictRanks={conflictRanks}
+            cabinNumber={userState.cabinNumber}
+          />
+        )}
 
-      <ShareModal
-        open={shareModalOpen}
-        onClose={() => setShareModalOpen(false)}
-        userState={userState}
-        festivalName={catalog.festivalName}
-        allTimelineItems={allTimelineItems}
-        days={catalog.days}
-      />
+        {shareModalOpen && (
+          <ShareModal
+            open={shareModalOpen}
+            onClose={() => setShareModalOpen(false)}
+            userState={userState}
+            festivalName={catalog.festivalName}
+            allTimelineItems={allTimelineItems}
+            days={catalog.days}
+          />
+        )}
 
-      <HelpModal open={helpModalOpen} onClose={() => setHelpModalOpen(false)} />
+        {helpModalOpen && (
+          <HelpModal open={helpModalOpen} onClose={() => setHelpModalOpen(false)} />
+        )}
 
-      <ImportShareModal
-        open={Boolean(pendingShare)}
-        payload={pendingShare}
-        onClose={() => setPendingShare(null)}
-        onImport={handleImportShare}
-      />
+        {Boolean(pendingShare) && (
+          <ImportShareModal
+            open={Boolean(pendingShare)}
+            payload={pendingShare}
+            onClose={() => setPendingShare(null)}
+            onImport={handleImportShare}
+          />
+        )}
 
-      <DataPrivacyModal
-        open={privacyModalOpen}
-        onClose={() => setPrivacyModalOpen(false)}
-        userState={userState}
-        onRemoveCrewMember={(id) =>
-          setUserState((prev) => ({
-            ...prev,
-            crewSchedules: (prev.crewSchedules ?? []).filter((c) => c.id !== id),
-          }))
-        }
-        onPurgeAll={handlePurgeAll}
-      />
+        {privacyModalOpen && (
+          <DataPrivacyModal
+            open={privacyModalOpen}
+            onClose={() => setPrivacyModalOpen(false)}
+            userState={userState}
+            onRemoveCrewMember={(id) =>
+              setUserState((prev) => ({
+                ...prev,
+                crewSchedules: (prev.crewSchedules ?? []).filter((c) => c.id !== id),
+              }))
+            }
+            onPurgeAll={handlePurgeAll}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }
