@@ -5,59 +5,59 @@ import {
   buildCatalogFromSheetTabs,
   type SheetTabName,
 } from '../../../src/lib/sheetSync';
+import {
+  adminJsonResponse,
+  checkAdminAuth,
+  purgeScheduleEdgeCache,
+  readBoundedText,
+  type AdminEnv,
+} from '../_lib/auth';
 
-interface Env {
-  SCHEDULE_KV?: KVNamespace;
-  ADMIN_PASSCODE?: string;
+interface Env extends AdminEnv {
   GOOGLE_SHEET_ID?: string;
 }
 
 const KV_KEY = 'festival_schedule_v1';
+const MAX_REQUEST_BYTES = 16 * 1024;
+const MAX_CSV_BYTES = 512 * 1024;
+const SHEET_FETCH_TIMEOUT_MS = 10_000;
+const SPREADSHEET_ID_RE = /^[a-zA-Z0-9-_]{20,80}$/;
 
-async function timingSafePasscodeCheck(provided: string, expected: string): Promise<boolean> {
-  const encoder = new TextEncoder();
-  const [hashA, hashB] = await Promise.all([
-    crypto.subtle.digest('SHA-256', encoder.encode(provided)),
-    crypto.subtle.digest('SHA-256', encoder.encode(expected)),
-  ]);
-  const bytesA = new Uint8Array(hashA);
-  const bytesB = new Uint8Array(hashB);
-  let diff = 0;
-  for (let i = 0; i < bytesA.length; i++) {
-    diff |= bytesA[i] ^ bytesB[i];
-  }
-  return diff === 0;
-}
+class SheetFetchValidationError extends Error {}
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
-  if (!env.ADMIN_PASSCODE) {
-    return Response.json(
-      { error: 'ADMIN_PASSCODE is not configured on the server.' },
-      { status: 503 },
-    );
-  }
-  const provided = request.headers.get('X-Admin-Passcode') ?? '';
-  if (!provided || !(await timingSafePasscodeCheck(provided, env.ADMIN_PASSCODE))) {
-    return Response.json({ error: 'Invalid admin passcode.' }, { status: 401 });
-  }
+  const auth = await checkAdminAuth(request, env);
+  if (!auth.ok) return auth.response;
 
   if (!env.SCHEDULE_KV) {
-    return Response.json(
+    return adminJsonResponse(
       { error: 'SCHEDULE_KV namespace is not bound in Cloudflare Pages.' },
-      { status: 503 },
+      503,
     );
   }
 
+  const bodyResult = await readBoundedText(request, MAX_REQUEST_BYTES);
+  if (!bodyResult.ok) return bodyResult.response;
+
   try {
-    const body = (await request.json().catch(() => ({}))) as {
-      spreadsheetUrlOrId?: string;
-    };
-    const rawSheet = body.spreadsheetUrlOrId?.trim() || env.GOOGLE_SHEET_ID || '';
+    let body: { spreadsheetUrlOrId?: string } = {};
+    if (bodyResult.text.trim()) {
+      try {
+        body = JSON.parse(bodyResult.text) as { spreadsheetUrlOrId?: string };
+      } catch {
+        return adminJsonResponse({ error: 'Invalid JSON payload.' }, 400);
+      }
+    }
+
+    const rawSheet =
+      typeof body.spreadsheetUrlOrId === 'string' && body.spreadsheetUrlOrId.trim()
+        ? body.spreadsheetUrlOrId.trim()
+        : env.GOOGLE_SHEET_ID || '';
     const spreadsheetId = extractSpreadsheetId(rawSheet);
-    if (!spreadsheetId) {
-      return Response.json(
+    if (!spreadsheetId || !SPREADSHEET_ID_RE.test(spreadsheetId)) {
+      return adminJsonResponse(
         { error: 'Provide a valid Google Sheet URL or ID (or set GOOGLE_SHEET_ID).' },
-        { status: 400 },
+        400,
       );
     }
 
@@ -74,15 +74,22 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
     const entries = await Promise.all(
       SHEET_TABS.map(async (tab) => {
-        const res = await fetch(buildTabCsvUrl(spreadsheetId, tab));
+        const res = await fetch(buildTabCsvUrl(spreadsheetId, tab), {
+          signal: AbortSignal.timeout(SHEET_FETCH_TIMEOUT_MS),
+        });
         if (!res.ok) {
-          throw new Error(
+          throw new SheetFetchValidationError(
             `Failed to fetch "${tab}" tab (HTTP ${res.status}). Ensure Sheet sharing is "Anyone with the link → Viewer".`,
           );
         }
         const text = await res.text();
+        if (new TextEncoder().encode(text).byteLength > MAX_CSV_BYTES) {
+          throw new SheetFetchValidationError(
+            `Google Sheet "${tab}" tab exceeds the 512 KB limit.`,
+          );
+        }
         if (text.trimStart().startsWith('<!DOCTYPE') || text.trimStart().startsWith('<html')) {
-          throw new Error(
+          throw new SheetFetchValidationError(
             `Google returned an HTML login page for "${tab}". Set Sheet sharing to "Anyone with the link → Viewer".`,
           );
         }
@@ -93,19 +100,21 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     const tabs = Object.fromEntries(entries) as Record<SheetTabName, string>;
     const result = buildCatalogFromSheetTabs(tabs, currentVersion);
     if (!result.ok) {
-      return Response.json({ error: result.error }, { status: 400 });
+      return adminJsonResponse({ error: result.error }, 400);
     }
 
     await env.SCHEDULE_KV.put(KV_KEY, JSON.stringify(result.catalog));
+    await purgeScheduleEdgeCache(request.url);
 
-    return Response.json({
+    return adminJsonResponse({
       ok: true,
       catalog: result.catalog,
     });
   } catch (err) {
-    return Response.json(
-      { error: err instanceof Error ? err.message : 'Google Sheet sync failed.' },
-      { status: 500 },
-    );
+    if (err instanceof SheetFetchValidationError) {
+      return adminJsonResponse({ error: err.message }, 400);
+    }
+    console.error('Google Sheet sync error:', err);
+    return adminJsonResponse({ error: 'Failed to sync Google Sheet.' }, 500);
   }
 };

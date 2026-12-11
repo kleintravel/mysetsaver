@@ -25,7 +25,7 @@ export function ShareModal({
   const [includePersonal, setIncludePersonal] = useState(true);
   const [includeOverrides, setIncludeOverrides] = useState(true);
   const [includeCabin, setIncludeCabin] = useState(false);
-  const [qrSvg, setQrSvg] = useState('');
+  const [qrDataUrl, setQrDataUrl] = useState('');
   const [copied, setCopied] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
 
@@ -47,19 +47,19 @@ export function ShareModal({
   useEffect(() => {
     if (!open) return;
     let active = true;
-    QRCode.toString(shareUrl, {
-      type: 'svg',
+    QRCode.toDataURL(shareUrl, {
+      width: 240,
       margin: 2,
       color: {
-        dark: '#051614',
+        dark: '#061a18',
         light: '#ffffff',
       },
     })
-      .then((svg) => {
-        if (active) setQrSvg(svg);
+      .then((url) => {
+        if (active) setQrDataUrl(url);
       })
       .catch(() => {
-        if (active) setQrSvg('');
+        if (active) setQrDataUrl('');
       });
     return () => {
       active = false;
@@ -111,11 +111,15 @@ export function ShareModal({
         </p>
 
         <div className="flex justify-center">
-          <div
-            className="w-48 h-48 p-2 bg-white rounded-2xl shadow-lg flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
-            dangerouslySetInnerHTML={{ __html: qrSvg }}
-            aria-label="QR code to share schedule"
-          />
+          <div className="w-48 h-48 p-2 bg-white rounded-2xl shadow-lg flex items-center justify-center">
+            {qrDataUrl && (
+              <img
+                src={qrDataUrl}
+                alt="QR code for your My Set Saver schedule"
+                className="w-[220px] h-[220px] max-w-full max-h-full block"
+              />
+            )}
+          </div>
         </div>
 
         <div className="rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3 space-y-2 text-xs text-[var(--text-secondary)]">

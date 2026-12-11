@@ -194,6 +194,11 @@ export function AdminView({ catalog, onUpdateCatalog }: AdminViewProps) {
   const handleImportJson = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 1024 * 1024) {
+      showToast('JSON file exceeds 1 MB limit', 'error');
+      e.target.value = '';
+      return;
+    }
     try {
       const text = await file.text();
       const parsed = FestivalCatalogSchema.safeParse(JSON.parse(text));
@@ -206,6 +211,13 @@ export function AdminView({ catalog, onUpdateCatalog }: AdminViewProps) {
     } catch {
       showToast('Failed to parse JSON file', 'error');
     }
+  };
+
+  const handleLockAdmin = () => {
+    setUnlocked(false);
+    setLocalDraftMode(false);
+    setPasscode('');
+    showToast('Admin locked', 'info');
   };
 
   const handleAddEvent = (e: FormEvent, kind: 'music' | 'non-music') => {
@@ -370,6 +382,15 @@ export function AdminView({ catalog, onUpdateCatalog }: AdminViewProps) {
               <span>{publishing ? 'Publishing…' : 'Publish Live (KV)'}</span>
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={handleLockAdmin}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-[var(--bg-page)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-white"
+          >
+            <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Lock</span>
+          </button>
         </div>
       </div>
 

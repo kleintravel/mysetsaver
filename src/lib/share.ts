@@ -11,12 +11,15 @@ import {
 
 export const SharePayloadSchema = z.object({
   v: z.literal(2),
-  saved: z.array(z.string()),
-  priority: z.array(z.string()).optional(),
-  overrides: z.record(z.string(), TimeOverrideSchema).optional(),
-  personal: z.array(PersonalItemSchema).optional(),
-  cabin: z.string().optional(),
+  saved: z.array(z.string().max(120)).max(500),
+  priority: z.array(z.string().max(120)).max(500).optional(),
+  overrides: z.record(z.string().max(120), TimeOverrideSchema).optional(),
+  personal: z.array(PersonalItemSchema).max(200).optional(),
+  cabin: z.string().max(40).optional(),
 });
+
+const MAX_SHARE_RAW_CHARS = 16_384;
+const MAX_SHARE_JSON_CHARS = 65_536;
 
 export type SharePayload = z.infer<typeof SharePayloadSchema>;
 
@@ -58,8 +61,13 @@ export function decodeShareParam(
   raw: string,
 ): { ok: true; payload: SharePayload } | { ok: false; error: string } {
   try {
+    if (!raw || raw.length > MAX_SHARE_RAW_CHARS) {
+      return { ok: false, error: 'Share link is missing or exceeds maximum size.' };
+    }
     const jsonStr = LZString.decompressFromEncodedURIComponent(raw);
-    if (!jsonStr) return { ok: false, error: 'Invalid or corrupted share link.' };
+    if (!jsonStr || jsonStr.length > MAX_SHARE_JSON_CHARS) {
+      return { ok: false, error: 'Invalid or oversized share link.' };
+    }
     const parsed = SharePayloadSchema.safeParse(JSON.parse(jsonStr));
     if (!parsed.success) {
       return { ok: false, error: 'Share link format is not recognized.' };

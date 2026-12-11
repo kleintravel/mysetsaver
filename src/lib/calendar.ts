@@ -26,10 +26,16 @@ function toIcsDateTime(day: string, hhmm: string, isEnd = false, startHhmm?: str
 
 function escapeIcsText(text: string): string {
   return text
+    .replace(/\r\n?/g, '\n')
     .replace(/\\/g, '\\\\')
     .replace(/\n/g, '\\n')
     .replace(/,/g, '\\,')
     .replace(/;/g, '\\;');
+}
+
+function sanitizeIcsUidPart(id: string): string {
+  const cleaned = id.replace(/[^a-zA-Z0-9._-]/g, '');
+  return cleaned || 'item';
 }
 
 export function generateIcsCalendar(
@@ -55,7 +61,7 @@ export function generateIcsCalendar(
     const descParts = [item.subtitle, item.notes].filter(Boolean).join(' • ');
 
     lines.push('BEGIN:VEVENT');
-    lines.push(`UID:mysetsaver-${item.id}@mysetsaver.com`);
+    lines.push(`UID:mysetsaver-${sanitizeIcsUidPart(item.id)}@mysetsaver.com`);
     lines.push(`DTSTAMP:${dtStamp}`);
     lines.push(`DTSTART:${dtStart}`);
     lines.push(`DTEND:${dtEnd}`);
@@ -84,7 +90,7 @@ export function generateIcsCalendar(
     const dtStart = toIcsDateTime(hr.day, hr.startTime);
     const dtEnd = toIcsDateTime(hr.day, hr.endTime, true, hr.startTime);
     lines.push('BEGIN:VEVENT');
-    lines.push(`UID:mysetsaver-port-${hr.id}@mysetsaver.com`);
+    lines.push(`UID:mysetsaver-port-${sanitizeIcsUidPart(hr.id)}@mysetsaver.com`);
     lines.push(`DTSTAMP:${dtStamp}`);
     lines.push(`DTSTART:${dtStart}`);
     lines.push(`DTEND:${dtEnd}`);

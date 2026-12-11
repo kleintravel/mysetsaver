@@ -451,3 +451,59 @@ describe('cruise tight walks & offline ICS calendar', () => {
     expect(text).toContain('Yellowcard @ Pool Deck (Deck 16, MID)');
   });
 });
+
+describe('security hardening', () => {
+  it('rejects oversized or malformed share payloads safely', () => {
+    const oversized = 'A'.repeat(16_385);
+    const oversizedRes = decodeShareParam(oversized);
+    expect(oversizedRes.ok).toBe(false);
+
+    const invalidRes = decodeShareParam('not-valid-lz');
+    expect(invalidRes.ok).toBe(false);
+  });
+
+  it('escapes CRLF and sanitizes UIDs in generated .ics calendars', () => {
+    const ics = generateIcsCalendar(
+      {
+        version: 2,
+        updatedAt: '2026-12-10T00:00:00Z',
+        festivalName: 'END Cruise',
+        shipName: 'Norwegian Joy',
+        days: [
+          {
+            id: 'day-1',
+            date: '2027-01-22',
+            label: 'Fri, Jan 22',
+            shortLabel: 'Fri 1/22',
+            portStatus: 'Miami',
+          },
+        ],
+        venues: ['Pool Deck'],
+        specialtyDiningOptions: [],
+        events: [],
+        dailyHours: [],
+      },
+      [
+        {
+          id: 'bad-id\r\nX-INJECTED:true',
+          source: 'personal',
+          kind: 'custom',
+          title: 'Meetup\r\nX-FAKE:1',
+          day: '2027-01-22',
+          startTime: '18:00',
+          endTime: '19:00',
+          venue: 'Atrium',
+          notes: 'Line 1\r\nLine 2',
+          isEditedLocally: false,
+        },
+      ],
+      15,
+    );
+
+    expect(ics).not.toContain('\r\nX-INJECTED:true');
+    expect(ics).not.toContain('\r\nX-FAKE:1');
+    expect(ics).toContain('UID:mysetsaver-bad-idX-INJECTEDtrue@mysetsaver.com');
+    expect(ics).toContain('SUMMARY:Meetup\\nX-FAKE:1');
+    expect(ics).toContain('DESCRIPTION:Line 1\\nLine 2');
+  });
+});
