@@ -3,6 +3,7 @@ import {
   computeOverlapMinutes,
   detectClashes,
   formatTime12h,
+  getConflictRankMap,
   getFestivalClock,
   getNowAndNextStatus,
   sortTimelineItems,
@@ -148,6 +149,51 @@ describe('time & clash engine', () => {
     expect(status.nextItems[0].minutesUntil).toBe(120);
     expect(status.nextItems[0].isSameDay).toBe(true);
   });
+
+  it('assigns conflict ranks ONLY to overlapping sets', () => {
+    const items: TimelineEntry[] = [
+      {
+        id: 'solo',
+        source: 'catalog',
+        kind: 'music',
+        title: 'Mayday Parade',
+        day: '2027-01-22',
+        startTime: '19:15',
+        endTime: '20:15',
+        venue: 'Pool Deck',
+        isEditedLocally: false,
+      },
+      {
+        id: 'c1',
+        source: 'catalog',
+        kind: 'music',
+        title: 'Yellowcard',
+        day: '2027-01-22',
+        startTime: '22:15',
+        endTime: '23:30',
+        venue: 'Pool Deck',
+        isEditedLocally: false,
+      },
+      {
+        id: 'c2',
+        source: 'catalog',
+        kind: 'music',
+        title: 'The Fall of Troy',
+        day: '2027-01-22',
+        startTime: '22:45',
+        endTime: '23:30',
+        venue: 'Spice H2O',
+        isEditedLocally: false,
+      },
+    ];
+
+    const clashes = detectClashes(items);
+    const ranks = getConflictRankMap(items, clashes, ['solo', 'c2', 'c1']);
+    expect(ranks['solo']).toBeUndefined();
+    expect(ranks['c2'].rank).toBe(1);
+    expect(ranks['c1'].rank).toBe(2);
+    expect(ranks['c1'].peerIds).toEqual(['c2']);
+  });
 });
 
 describe('share link encoding and decoding', () => {
@@ -165,6 +211,15 @@ describe('share link encoding and decoding', () => {
           startTime: '19:00',
           endTime: '20:30',
         },
+        {
+          id: 'p-2',
+          kind: 'custom' as const,
+          title: 'Emo Group Photo',
+          day: '2026-01-23',
+          startTime: '16:00',
+          endTime: '16:30',
+          location: 'Pool Deck Gazebo',
+        },
       ],
     };
 
@@ -178,7 +233,7 @@ describe('share link encoding and decoding', () => {
     expect(decoded.ok).toBe(true);
     if (decoded.ok) {
       expect(decoded.payload.saved).toEqual(['evt-101', 'evt-203']);
-      expect(decoded.payload.personal).toHaveLength(1);
+      expect(decoded.payload.personal).toHaveLength(2);
       expect(decoded.payload.cabin).toBeUndefined();
     }
 

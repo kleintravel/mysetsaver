@@ -30,7 +30,7 @@ export function PersonalItemModal({
   editingItem,
   onSave,
 }: PersonalItemModalProps) {
-  const [kind, setKind] = useState<'dining' | 'break'>('dining');
+  const [kind, setKind] = useState<'dining' | 'break' | 'custom'>('dining');
   const [selectedPreset, setSelectedPreset] = useState('');
   const [customTitle, setCustomTitle] = useState('');
   const [day, setDay] = useState(defaultDay);
@@ -43,13 +43,18 @@ export function PersonalItemModal({
     if (!open) return;
     if (editingItem) {
       setKind(editingItem.kind);
-      const list = editingItem.kind === 'dining' ? specialtyDiningOptions : BREAK_PRESETS;
-      if (list.includes(editingItem.title)) {
-        setSelectedPreset(editingItem.title);
-        setCustomTitle('');
-      } else {
+      if (editingItem.kind === 'custom') {
         setSelectedPreset('__custom__');
         setCustomTitle(editingItem.title);
+      } else {
+        const list = editingItem.kind === 'dining' ? specialtyDiningOptions : BREAK_PRESETS;
+        if (list.includes(editingItem.title)) {
+          setSelectedPreset(editingItem.title);
+          setCustomTitle('');
+        } else {
+          setSelectedPreset('__custom__');
+          setCustomTitle(editingItem.title);
+        }
       }
       setDay(editingItem.day);
       setStartTime(editingItem.startTime);
@@ -60,7 +65,7 @@ export function PersonalItemModal({
       setKind('dining');
       setSelectedPreset(specialtyDiningOptions[0] ?? '__custom__');
       setCustomTitle('');
-      setDay(days.some((d) => d.date === defaultDay) ? defaultDay : days[0]?.date ?? '2026-01-22');
+      setDay(days.some((d) => d.date === defaultDay) ? defaultDay : days[0]?.date ?? '2027-01-22');
       setStartTime('18:30');
       setEndTime('20:00');
       setLocation('');
@@ -68,25 +73,40 @@ export function PersonalItemModal({
     }
   }, [open, editingItem, days, specialtyDiningOptions, defaultDay]);
 
-  const handleKindChange = (nextKind: 'dining' | 'break') => {
+  const handleKindChange = (nextKind: 'dining' | 'break' | 'custom') => {
     setKind(nextKind);
     if (nextKind === 'dining') {
       setSelectedPreset(specialtyDiningOptions[0] ?? '__custom__');
       setStartTime('18:30');
       setEndTime('20:00');
-    } else {
+      setCustomTitle('');
+    } else if (nextKind === 'break') {
       setSelectedPreset(BREAK_PRESETS[0]);
       setStartTime('12:30');
       setEndTime('13:30');
+      setCustomTitle('');
+    } else {
+      setSelectedPreset('__custom__');
+      setStartTime('16:00');
+      setEndTime('17:00');
+      setCustomTitle('');
     }
-    setCustomTitle('');
   };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const finalTitle =
-      selectedPreset === '__custom__' ? customTitle.trim() : selectedPreset.trim();
+      kind === 'custom' || selectedPreset === '__custom__'
+        ? customTitle.trim()
+        : selectedPreset.trim();
     if (!finalTitle) return;
+
+    const defaultLoc =
+      kind === 'dining'
+        ? 'Specialty Restaurant'
+        : kind === 'break'
+          ? 'Shipwide'
+          : 'Meetup Location';
 
     onSave({
       id: editingItem?.id ?? `personal-${Date.now()}`,
@@ -95,7 +115,7 @@ export function PersonalItemModal({
       day,
       startTime,
       endTime,
-      location: location.trim() || (kind === 'dining' ? 'Specialty Restaurant' : 'Shipwide'),
+      location: location.trim() || defaultLoc,
       notes: notes.trim() || undefined,
     });
     onClose();
@@ -107,14 +127,14 @@ export function PersonalItemModal({
     <ModalDialog
       open={open}
       onClose={onClose}
-      title={editingItem ? 'Edit Dining / Break' : 'Add Specialty Dining or Break'}
+      title={editingItem ? 'Edit Timeline Item' : 'Add Dining, Break, or Custom Event'}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[var(--bg-void)] border border-[var(--border-subtle)]">
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[var(--bg-void)] border border-[var(--border-subtle)]">
           <button
             type="button"
             onClick={() => handleKindChange('dining')}
-            className={`py-2 rounded-lg text-xs font-extrabold transition-colors ${
+            className={`py-2 px-1 rounded-lg text-xs font-extrabold transition-colors ${
               kind === 'dining'
                 ? 'bg-[var(--accent-gold)] text-[var(--bg-void)]'
                 : 'text-[var(--text-secondary)] hover:text-white'
@@ -125,7 +145,7 @@ export function PersonalItemModal({
           <button
             type="button"
             onClick={() => handleKindChange('break')}
-            className={`py-2 rounded-lg text-xs font-extrabold transition-colors ${
+            className={`py-2 px-1 rounded-lg text-xs font-extrabold transition-colors ${
               kind === 'break'
                 ? 'bg-[var(--accent-mint)] text-[var(--bg-void)]'
                 : 'text-[var(--text-secondary)] hover:text-white'
@@ -133,31 +153,44 @@ export function PersonalItemModal({
           >
             Break / Lunch
           </button>
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor="personal-preset" className="block text-xs font-bold text-[var(--text-secondary)]">
-            {kind === 'dining' ? 'Restaurant' : 'Break Type'}
-          </label>
-          <select
-            id="personal-preset"
-            value={selectedPreset}
-            onChange={(e) => setSelectedPreset(e.target.value)}
-            className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-sm text-white"
+          <button
+            type="button"
+            onClick={() => handleKindChange('custom')}
+            className={`py-2 px-1 rounded-lg text-xs font-extrabold transition-colors ${
+              kind === 'custom'
+                ? 'bg-[var(--accent-pink)] text-white'
+                : 'text-[var(--text-secondary)] hover:text-white'
+            }`}
           >
-            {presets.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-            <option value="__custom__">Custom Name…</option>
-          </select>
+            Custom Event
+          </button>
         </div>
 
-        {selectedPreset === '__custom__' && (
+        {kind !== 'custom' && (
+          <div className="space-y-1.5">
+            <label htmlFor="personal-preset" className="block text-xs font-bold text-[var(--text-secondary)]">
+              {kind === 'dining' ? 'Restaurant' : 'Break Type'}
+            </label>
+            <select
+              id="personal-preset"
+              value={selectedPreset}
+              onChange={(e) => setSelectedPreset(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-sm text-white"
+            >
+              {presets.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+              <option value="__custom__">Custom Name…</option>
+            </select>
+          </div>
+        )}
+
+        {(kind === 'custom' || selectedPreset === '__custom__') && (
           <div className="space-y-1.5">
             <label htmlFor="personal-custom-title" className="block text-xs font-bold text-[var(--text-secondary)]">
-              Custom Name
+              {kind === 'custom' ? 'Event Name' : 'Custom Name'}
             </label>
             <input
               id="personal-custom-title"
@@ -165,7 +198,29 @@ export function PersonalItemModal({
               required
               value={customTitle}
               onChange={(e) => setCustomTitle(e.target.value)}
-              placeholder={kind === 'dining' ? 'e.g. Teppanyaki Group Dinner' : 'e.g. Quick Nap'}
+              placeholder={
+                kind === 'custom'
+                  ? 'e.g. Emo Group Photo Meetup, Bracelet Swap'
+                  : kind === 'dining'
+                    ? 'e.g. Teppanyaki Group Dinner'
+                    : 'e.g. Quick Nap'
+              }
+              className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-sm text-white"
+            />
+          </div>
+        )}
+
+        {kind === 'custom' && (
+          <div className="space-y-1.5">
+            <label htmlFor="personal-location" className="block text-xs font-bold text-[var(--text-secondary)]">
+              Location / Deck
+            </label>
+            <input
+              id="personal-location"
+              type="text"
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="e.g. Pool Deck Gazebo, Deck 16 MID"
               className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-sm text-white"
             />
           </div>
@@ -227,7 +282,11 @@ export function PersonalItemModal({
             type="text"
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="e.g. Reservation under Smith, Deck 8"
+            placeholder={
+              kind === 'custom'
+                ? 'e.g. Hosted by Facebook group, wear black!'
+                : 'e.g. Reservation under Smith, Deck 8'
+            }
             className="w-full px-3 py-2.5 rounded-xl bg-[var(--bg-card)] border border-[var(--border-subtle)] text-sm text-white"
           />
         </div>

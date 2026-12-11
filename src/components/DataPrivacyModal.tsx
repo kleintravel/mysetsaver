@@ -75,7 +75,7 @@ export function DataPrivacyModal({
             </div>
             <div>Saved Sets &amp; Events:</div>
             <div className="font-bold text-white text-right">{userState.savedEventIds.length}</div>
-            <div>Dining &amp; Breaks:</div>
+            <div>Dining, Breaks &amp; Events:</div>
             <div className="font-bold text-white text-right">{userState.personalItems.length}</div>
             <div>Local Time Edits:</div>
             <div className="font-bold text-white text-right">

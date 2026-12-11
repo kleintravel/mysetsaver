@@ -1,6 +1,5 @@
 import {
   AlertTriangle,
-  ArrowDown,
   ArrowUp,
   Clock,
   Coffee,
@@ -11,9 +10,10 @@ import {
   RotateCcw,
   Sparkles,
   Trash2,
+  Users,
   Utensils,
 } from 'lucide-react';
-import { formatTimeRange } from '../lib/time';
+import { formatTimeRange, type ConflictRank } from '../lib/time';
 import type {
   ClashInfo,
   FestivalCatalog,
@@ -26,12 +26,10 @@ interface TimelineViewProps {
   catalog: FestivalCatalog;
   selectedDay: string;
   onSelectDay: (day: string) => void;
-  sortMode: 'time' | 'priority';
-  onChangeSortMode: (mode: 'time' | 'priority') => void;
   items: TimelineEntry[];
   clashes: Record<string, ClashInfo[]>;
-  priorityOrder: string[];
-  onMovePriority: (id: string, direction: 'up' | 'down') => void;
+  conflictRanks: Record<string, ConflictRank>;
+  onPromoteConflictPick: (id: string, peerIds: string[]) => void;
   onOpenAddPersonal: () => void;
   onEditPersonal: (item: PersonalItem) => void;
   onDeletePersonal: (id: string) => void;
@@ -45,12 +43,10 @@ export function TimelineView({
   catalog,
   selectedDay,
   onSelectDay,
-  sortMode,
-  onChangeSortMode,
   items,
   clashes,
-  priorityOrder,
-  onMovePriority,
+  conflictRanks,
+  onPromoteConflictPick,
   onOpenAddPersonal,
   onEditPersonal,
   onDeletePersonal,
@@ -102,35 +98,14 @@ export function TimelineView({
       {/* Controls Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-3">
         <div className="flex items-center gap-2">
-          <div className="flex rounded-xl bg-[var(--bg-page)] border border-[var(--border-subtle)] p-1 gap-1">
-            <button
-              type="button"
-              onClick={() => onChangeSortMode('time')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                sortMode === 'time'
-                  ? 'bg-[var(--accent-mint)] text-[var(--bg-void)]'
-                  : 'text-[var(--text-secondary)] hover:text-white'
-              }`}
-            >
-              Timeline Order
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeSortMode('priority')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                sortMode === 'priority'
-                  ? 'bg-[var(--accent-gold)] text-[var(--bg-void)]'
-                  : 'text-[var(--text-secondary)] hover:text-white'
-              }`}
-            >
-              Priority Sort
-            </button>
-          </div>
+          <span className="text-xs font-extrabold text-[var(--text-secondary)]">
+            {items.length} {items.length === 1 ? 'item' : 'items'} scheduled
+          </span>
 
           {clashCount > 0 && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#3d2015] border border-[var(--accent-coral)] text-[#ffb094]">
               <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-              {clashCount} overlapping
+              {clashCount} conflicting — rank your #1 pick below
             </span>
           )}
         </div>
@@ -141,22 +116,16 @@ export function TimelineView({
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-[var(--accent-pink)] text-white hover:bg-[var(--accent-pink-hover)] transition-colors shadow-md"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Add Dining / Break</span>
+          <span>Add Dining / Break / Event</span>
         </button>
       </div>
-
-      {sortMode === 'priority' && items.length > 1 && (
-        <p className="text-xs text-[var(--text-muted)] px-1">
-          Use the up/down arrows to rank your must-see picks when set times overlap.
-        </p>
-      )}
 
       {/* Timeline List */}
       {items.length === 0 ? (
         <div className="rounded-2xl bg-[var(--bg-card)] border border-[var(--border-subtle)] p-8 text-center space-y-3">
           <p className="text-base font-bold text-white">Your timeline is empty</p>
           <p className="text-sm text-[var(--text-secondary)] max-w-md mx-auto">
-            Favorite bands or events from the Lineup tab, or add Specialty Dining and Breaks/Lunch here.
+            Favorite bands or events from the Lineup tab, or add Specialty Dining, Breaks/Lunch, and Custom Group Events here.
           </p>
           <button
             type="button"
@@ -164,15 +133,15 @@ export function TimelineView({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold bg-[var(--accent-mint)] text-[var(--bg-void)]"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Add Specialty Dining or Break</span>
+            <span>Add Dining, Break, or Custom Event</span>
           </button>
         </div>
       ) : (
         <ol className="space-y-3" role="list">
-          {items.map((item, idx) => {
+          {items.map((item) => {
             const itemClashes = clashes[item.id] ?? [];
             const hasClash = itemClashes.length > 0;
-            const priorityIdx = priorityOrder.indexOf(item.id);
+            const conflictRank = conflictRanks[item.id];
             const dayObj = catalog.days.find((d) => d.date === item.day);
             const catalogEvt =
               item.source === 'catalog'
@@ -203,18 +172,23 @@ export function TimelineView({
                               ? 'bg-[#103846] text-[var(--accent-mint)]'
                               : item.kind === 'dining'
                                 ? 'bg-[#3b2f10] text-[var(--accent-gold)]'
-                                : 'bg-[#113d39] text-[var(--text-secondary)]'
+                                : item.kind === 'custom'
+                                  ? 'bg-[#2f1b38] text-[#e9a8ff]'
+                                  : 'bg-[#113d39] text-[var(--text-secondary)]'
                         }`}
                       >
                         {item.kind === 'music' && <Music className="w-3 h-3" aria-hidden="true" />}
                         {item.kind === 'non-music' && <Sparkles className="w-3 h-3" aria-hidden="true" />}
                         {item.kind === 'dining' && <Utensils className="w-3 h-3" aria-hidden="true" />}
                         {item.kind === 'break' && <Coffee className="w-3 h-3" aria-hidden="true" />}
+                        {item.kind === 'custom' && <Users className="w-3 h-3" aria-hidden="true" />}
                         {item.kind === 'dining'
                           ? 'Specialty Dining'
                           : item.kind === 'break'
                             ? 'Break / Lunch'
-                            : item.kind}
+                            : item.kind === 'custom'
+                              ? 'Custom Event'
+                              : item.kind}
                       </span>
 
                       {selectedDay === 'all' && dayObj && (
@@ -223,9 +197,15 @@ export function TimelineView({
                         </span>
                       )}
 
-                      {sortMode === 'priority' && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-black bg-[var(--accent-gold)] text-[var(--bg-void)]">
-                          #{priorityIdx >= 0 ? priorityIdx + 1 : idx + 1} Priority
+                      {conflictRank && (
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-black ${
+                            conflictRank.rank === 1
+                              ? 'bg-[var(--accent-gold)] text-[var(--bg-void)]'
+                              : 'bg-[#3d2015] border border-[var(--accent-coral)] text-[#ffb094]'
+                          }`}
+                        >
+                          {conflictRank.rank === 1 ? '#1 Pick' : `#${conflictRank.rank} Backup`}
                         </span>
                       )}
 
@@ -264,44 +244,34 @@ export function TimelineView({
                     )}
 
                     {hasClash && (
-                      <div className="mt-2 rounded-xl bg-[#3d2015] border border-[var(--accent-coral)]/70 px-3 py-2 text-xs text-[#ffd2c2] space-y-1">
-                        {itemClashes.map((c) => (
-                          <div key={c.withId} className="flex items-center gap-1.5">
-                            <AlertTriangle className="w-3.5 h-3.5 text-[var(--accent-coral)] shrink-0" aria-hidden="true" />
-                            <span>
-                              Overlaps <strong>{c.withTitle}</strong> by {c.overlapMinutes} min
-                            </span>
-                          </div>
-                        ))}
+                      <div className="mt-2 rounded-xl bg-[#3d2015] border border-[var(--accent-coral)]/70 px-3 py-2 text-xs text-[#ffd2c2] flex flex-wrap items-center justify-between gap-2">
+                        <div className="space-y-1">
+                          {itemClashes.map((c) => (
+                            <div key={c.withId} className="flex items-center gap-1.5">
+                              <AlertTriangle className="w-3.5 h-3.5 text-[var(--accent-coral)] shrink-0" aria-hidden="true" />
+                              <span>
+                                Overlaps <strong>{c.withTitle}</strong> by {c.overlapMinutes} min
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        {conflictRank && conflictRank.rank > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => onPromoteConflictPick(item.id, conflictRank.peerIds)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-extrabold bg-[var(--accent-gold)] text-[var(--bg-void)] hover:opacity-95 shrink-0"
+                          >
+                            <ArrowUp className="w-3 h-3" aria-hidden="true" />
+                            <span>Make #1 Pick</span>
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
 
                   {/* Actions Column */}
                   <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    {sortMode === 'priority' && (
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onMovePriority(item.id, 'up')}
-                          disabled={idx === 0}
-                          aria-label={`Move ${item.title} higher in priority`}
-                          className="p-1.5 rounded-lg bg-[var(--bg-page)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-white disabled:opacity-35"
-                        >
-                          <ArrowUp className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onMovePriority(item.id, 'down')}
-                          disabled={idx === items.length - 1}
-                          aria-label={`Move ${item.title} lower in priority`}
-                          className="p-1.5 rounded-lg bg-[var(--bg-page)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-white disabled:opacity-35"
-                        >
-                          <ArrowDown className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                      </div>
-                    )}
-
                     {catalogEvt && (
                       <>
                         <button

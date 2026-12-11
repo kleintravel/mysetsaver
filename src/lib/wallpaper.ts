@@ -1,4 +1,4 @@
-import { formatTimeRange } from './time';
+import { formatTimeRange, type ConflictRank } from './time';
 import type { ClashInfo, FestivalDay, TimelineEntry } from '../types/schedule';
 
 export interface WallpaperOptions {
@@ -6,7 +6,7 @@ export interface WallpaperOptions {
   day: FestivalDay | null;
   items: TimelineEntry[];
   clashes: Record<string, ClashInfo[]>;
-  priorityOrder: string[];
+  conflictRanks: Record<string, ConflictRank>;
   cabinNumber: string;
   showCabin: boolean;
   includePersonal: boolean;
@@ -149,12 +149,12 @@ export function renderWallpaperCanvas(
     for (let i = 0; i < maxItems; i++) {
       const item = filtered[i];
       const hasClash = (options.clashes[item.id]?.length ?? 0) > 0;
-      const priorityIdx = options.priorityOrder.indexOf(item.id);
+      const cRank = options.conflictRanks[item.id];
       const cardW = width - padX * 2;
 
       drawRoundedRect(ctx, padX, cursorY, cardW, rowHeight, 22);
       ctx.fillStyle =
-        item.kind === 'dining' || item.kind === 'break'
+        item.kind === 'dining' || item.kind === 'break' || item.kind === 'custom'
           ? 'rgba(23, 155, 145, 0.22)'
           : 'rgba(18, 63, 58, 0.92)';
       ctx.fill();
@@ -172,7 +172,9 @@ export function renderWallpaperCanvas(
             ? '#54ca9f'
             : item.kind === 'dining'
               ? '#ffc33d'
-              : '#179b91';
+              : item.kind === 'custom'
+                ? '#c084fc'
+                : '#179b91';
       ctx.fill();
 
       const textX = padX + 34;
@@ -182,12 +184,12 @@ export function renderWallpaperCanvas(
       ctx.font = '700 26px ui-monospace, SFMono-Regular, monospace';
       ctx.fillText(timeStr, textX, cursorY + 40);
 
-      if (hasClash && priorityIdx >= 0) {
-        const badge = `#${priorityIdx + 1} PICK`;
+      if (hasClash && cRank) {
+        const badge = cRank.rank === 1 ? '#1 PICK' : `#${cRank.rank} BACKUP`;
         ctx.font = '800 22px system-ui, -apple-system, sans-serif';
         const bw = ctx.measureText(badge).width + 28;
         drawRoundedRect(ctx, padX + cardW - bw - 22, cursorY + 14, bw, 36, 18);
-        ctx.fillStyle = priorityIdx === 0 ? '#ffc33d' : '#f1693a';
+        ctx.fillStyle = cRank.rank === 1 ? '#ffc33d' : '#f1693a';
         ctx.fill();
         ctx.fillStyle = '#051614';
         ctx.fillText(badge, padX + cardW - bw - 8, cursorY + 39);

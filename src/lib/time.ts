@@ -66,15 +66,84 @@ export function detectClashes(items: TimelineEntry[]): Record<string, ClashInfo[
   return result;
 }
 
+export interface ConflictRank {
+  rank: number;
+  total: number;
+  peerIds: string[];
+}
+
+/**
+ * Computes priority ranks ONLY for items that have at least one overlapping conflict.
+ * Non-conflicting items are omitted so they don't show unnecessary priority numbers.
+ */
+export function getConflictRankMap(
+  items: TimelineEntry[],
+  clashes: Record<string, ClashInfo[]>,
+  priorityOrder: string[],
+): Record<string, ConflictRank> {
+  const rankIdx = new Map<string, number>();
+  priorityOrder.forEach((id, idx) => rankIdx.set(id, idx));
+
+  const itemById = new Map(items.map((i) => [i.id, i]));
+  const visited = new Set<string>();
+  const result: Record<string, ConflictRank> = {};
+
+  for (const item of items) {
+    const itemClashes = clashes[item.id];
+    if (!itemClashes || itemClashes.length === 0 || visited.has(item.id)) continue;
+
+    // BFS to collect connected conflict cluster
+    const clusterIds: string[] = [];
+    const queue = [item.id];
+    visited.add(item.id);
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      clusterIds.push(curr);
+      for (const c of clashes[curr] ?? []) {
+        if (!visited.has(c.withId)) {
+          visited.add(c.withId);
+          queue.push(c.withId);
+        }
+      }
+    }
+
+    clusterIds.sort((aId, bId) => {
+      const ra = rankIdx.has(aId) ? rankIdx.get(aId)! : Number.MAX_SAFE_INTEGER;
+      const rb = rankIdx.has(bId) ? rankIdx.get(bId)! : Number.MAX_SAFE_INTEGER;
+      if (ra !== rb) return ra - rb;
+      const aItem = itemById.get(aId);
+      const bItem = itemById.get(bId);
+      if (aItem && bItem) {
+        const tDiff = toFestivalMinutes(aItem.startTime) - toFestivalMinutes(bItem.startTime);
+        if (tDiff !== 0) return tDiff;
+        return aItem.title.localeCompare(bItem.title);
+      }
+      return aId.localeCompare(bId);
+    });
+
+    clusterIds.forEach((id, idx) => {
+      result[id] = {
+        rank: idx + 1,
+        total: clusterIds.length,
+        peerIds: clusterIds.filter((pid) => pid !== id),
+      };
+    });
+  }
+
+  return result;
+}
+
 export function sortTimelineItems(
   items: TimelineEntry[],
   mode: 'time' | 'priority',
   priorityOrder: string[],
+  clashes?: Record<string, ClashInfo[]>,
 ): TimelineEntry[] {
   const copy = [...items];
+  const rank = new Map<string, number>();
+  priorityOrder.forEach((id, idx) => rank.set(id, idx));
+
   if (mode === 'priority') {
-    const rank = new Map<string, number>();
-    priorityOrder.forEach((id, idx) => rank.set(id, idx));
     return copy.sort((a, b) => {
       const ra = rank.has(a.id) ? rank.get(a.id)! : Number.MAX_SAFE_INTEGER;
       const rb = rank.has(b.id) ? rank.get(b.id)! : Number.MAX_SAFE_INTEGER;
@@ -86,6 +155,15 @@ export function sortTimelineItems(
 
   return copy.sort((a, b) => {
     if (a.day !== b.day) return a.day.localeCompare(b.day);
+    // If two items on the same day overlap, order them by priorityOrder so #1 Pick appears first
+    const overlap = clashes
+      ? (clashes[a.id]?.some((c) => c.withId === b.id) ?? false)
+      : computeOverlapMinutes(a.startTime, a.endTime, b.startTime, b.endTime) > 0;
+    if (overlap) {
+      const ra = rank.has(a.id) ? rank.get(a.id)! : Number.MAX_SAFE_INTEGER;
+      const rb = rank.has(b.id) ? rank.get(b.id)! : Number.MAX_SAFE_INTEGER;
+      if (ra !== rb) return ra - rb;
+    }
     const diff = toFestivalMinutes(a.startTime) - toFestivalMinutes(b.startTime);
     if (diff !== 0) return diff;
     return a.title.localeCompare(b.title);

@@ -111,7 +111,7 @@ export function ShareModal({
               onChange={(e) => setIncludePersonal(e.target.checked)}
               className="accent-[var(--accent-mint)] w-4 h-4"
             />
-            <span>Dining &amp; Breaks ({userState.personalItems.length})</span>
+            <span>Dining, Breaks &amp; Custom Events ({userState.personalItems.length})</span>
           </label>
           <label className="flex items-center gap-2 cursor-pointer">
             <input

@@ -68,7 +68,7 @@ export const FestivalCatalogSchema = z.object({
 
 export const PersonalItemSchema = z.object({
   id: z.string().min(1),
-  kind: z.enum(['dining', 'break']),
+  kind: z.enum(['dining', 'break', 'custom']),
   title: z.string().min(1),
   day: DateStringSchema,
   startTime: TimeStringSchema,
@@ -107,7 +107,7 @@ export type UserLocalState = z.infer<typeof UserLocalStateSchema>;
 export interface TimelineEntry {
   id: string;
   source: 'catalog' | 'personal';
-  kind: 'music' | 'non-music' | 'dining' | 'break';
+  kind: 'music' | 'non-music' | 'dining' | 'break' | 'custom';
   title: string;
   subtitle?: string;
   day: string;

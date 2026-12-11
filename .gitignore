@@ -9,6 +9,7 @@ node_modules/
 # Build output
 dist/
 dev-dist/
+recordings/
 
 # Environment & Cloudflare
 .env

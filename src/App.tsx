@@ -23,7 +23,7 @@ import {
   saveCachedCatalog,
   saveUserState,
 } from './lib/storage';
-import { detectClashes, sortTimelineItems } from './lib/time';
+import { detectClashes, getConflictRankMap, sortTimelineItems } from './lib/time';
 import {
   FestivalCatalogSchema,
   type FestivalCatalog,
@@ -45,9 +45,8 @@ export default function App() {
 
   const [userState, setUserState] = useState<UserLocalState>(() => loadUserState());
   const [activeTab, setActiveTab] = useState<'lineup' | 'timeline' | 'hours'>('lineup');
-  const [selectedDay, setSelectedDay] = useState<string>('2026-01-22');
+  const [selectedDay, setSelectedDay] = useState<string>('2027-01-22');
   const [timelineDay, setTimelineDay] = useState<string>('all');
-  const [sortMode, setSortMode] = useState<'time' | 'priority'>('time');
   const [isAdminRoute, setIsAdminRoute] = useState(
     typeof window !== 'undefined' && window.location.pathname.startsWith('/admin'),
   );
@@ -197,14 +196,18 @@ export default function App() {
   }, [catalog, userState.savedEventIds, userState.timeOverrides, userState.personalItems]);
 
   const allClashes = useMemo(() => detectClashes(allTimelineItems), [allTimelineItems]);
+  const conflictRanks = useMemo(
+    () => getConflictRankMap(allTimelineItems, allClashes, userState.priorityOrder),
+    [allTimelineItems, allClashes, userState.priorityOrder],
+  );
 
   const visibleTimelineItems = useMemo(() => {
     const filtered =
       timelineDay === 'all'
         ? allTimelineItems
         : allTimelineItems.filter((item) => item.day === timelineDay);
-    return sortTimelineItems(filtered, sortMode, userState.priorityOrder);
-  }, [allTimelineItems, timelineDay, sortMode, userState.priorityOrder]);
+    return sortTimelineItems(filtered, 'time', userState.priorityOrder, allClashes);
+  }, [allTimelineItems, timelineDay, userState.priorityOrder, allClashes]);
 
   const navigateTo = (path: string) => {
     window.history.pushState({}, '', path);
@@ -263,7 +266,11 @@ export default function App() {
       };
     });
     showToast(
-      item.kind === 'dining' ? 'Specialty dining saved' : 'Break / lunch saved',
+      item.kind === 'dining'
+        ? 'Specialty dining saved'
+        : item.kind === 'custom'
+          ? 'Custom event saved'
+          : 'Break / lunch saved',
       'success',
     );
   };
@@ -277,23 +284,19 @@ export default function App() {
     showToast('Removed from timeline', 'info');
   };
 
-  const handleMovePriority = (id: string, direction: 'up' | 'down') => {
-    const visibleIds = visibleTimelineItems.map((i) => i.id);
-    const idx = visibleIds.indexOf(id);
-    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
-    if (idx < 0 || targetIdx < 0 || targetIdx >= visibleIds.length) return;
-
-    const swapId = visibleIds[targetIdx];
+  const handlePromoteConflictPick = (id: string, peerIds: string[]) => {
     setUserState((prev) => {
       const order = [...prev.priorityOrder];
-      for (const vid of visibleIds) {
-        if (!order.includes(vid)) order.push(vid);
+      for (const cid of [id, ...peerIds]) {
+        if (!order.includes(cid)) order.push(cid);
       }
-      const posA = order.indexOf(id);
-      const posB = order.indexOf(swapId);
-      [order[posA], order[posB]] = [order[posB], order[posA]];
-      return { ...prev, priorityOrder: order };
+      const peerIndices = peerIds.map((pid) => order.indexOf(pid)).filter((idx) => idx >= 0);
+      const earliestPeerIdx = peerIndices.length > 0 ? Math.min(...peerIndices) : 0;
+      const withoutId = order.filter((x) => x !== id);
+      withoutId.splice(earliestPeerIdx, 0, id);
+      return { ...prev, priorityOrder: withoutId };
     });
+    showToast('Updated #1 conflict pick', 'success');
   };
 
   const handleImportShare = (mode: 'merge' | 'replace') => {
@@ -426,12 +429,10 @@ export default function App() {
                 catalog={catalog}
                 selectedDay={timelineDay}
                 onSelectDay={setTimelineDay}
-                sortMode={sortMode}
-                onChangeSortMode={setSortMode}
                 items={visibleTimelineItems}
                 clashes={allClashes}
-                priorityOrder={userState.priorityOrder}
-                onMovePriority={handleMovePriority}
+                conflictRanks={conflictRanks}
+                onPromoteConflictPick={handlePromoteConflictPick}
                 onOpenAddPersonal={() => {
                   setEditingPersonal(null);
                   setPersonalModalOpen(true);
@@ -587,7 +588,7 @@ export default function App() {
         defaultDay={activeTab === 'timeline' && timelineDay !== 'all' ? timelineDay : selectedDay}
         allTimelineItems={allTimelineItems}
         clashes={allClashes}
-        priorityOrder={userState.priorityOrder}
+        conflictRanks={conflictRanks}
         cabinNumber={userState.cabinNumber}
       />
 

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, Share2 } from 'lucide-react';
 import { ModalDialog } from './ModalDialog';
 import { renderWallpaperCanvas } from '../lib/wallpaper';
+import type { ConflictRank } from '../lib/time';
 import type { ClashInfo, FestivalCatalog, TimelineEntry } from '../types/schedule';
 
 interface WallpaperModalProps {
@@ -11,7 +12,7 @@ interface WallpaperModalProps {
   defaultDay: string;
   allTimelineItems: TimelineEntry[];
   clashes: Record<string, ClashInfo[]>;
-  priorityOrder: string[];
+  conflictRanks: Record<string, ConflictRank>;
   cabinNumber: string;
 }
 
@@ -22,7 +23,7 @@ export function WallpaperModal({
   defaultDay,
   allTimelineItems,
   clashes,
-  priorityOrder,
+  conflictRanks,
   cabinNumber,
 }: WallpaperModalProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -45,12 +46,12 @@ export function WallpaperModal({
       day: dayObj,
       items: dayItems,
       clashes,
-      priorityOrder,
+      conflictRanks,
       cabinNumber,
       showCabin,
       includePersonal,
     });
-  }, [open, catalog, day, allTimelineItems, clashes, priorityOrder, cabinNumber, showCabin, includePersonal]);
+  }, [open, catalog, day, allTimelineItems, clashes, conflictRanks, cabinNumber, showCabin, includePersonal]);
 
   const handleDownload = () => {
     const canvas = canvasRef.current;
@@ -125,7 +126,7 @@ export function WallpaperModal({
                 onChange={(e) => setIncludePersonal(e.target.checked)}
                 className="accent-[var(--accent-mint)] w-4 h-4"
               />
-              <span>Include Dining &amp; Breaks</span>
+              <span>Include Dining, Breaks &amp; Custom Events</span>
             </label>
           </div>
         </div>
