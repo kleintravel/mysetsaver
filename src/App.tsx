@@ -87,7 +87,8 @@ export default function App() {
   const catalogRef = useRef<FestivalCatalog | null>(catalog);
   const lastSyncAttemptRef = useRef<number>(0);
   const tabScrollRef = useRef<Record<string, number>>({});
-  const didInitialAutoJumpRef = useRef(false);
+  const didAutoJumpLineupRef = useRef(false);
+  const didAutoJumpTimelineRef = useRef(false);
   const [lineupJumpToken, setLineupJumpToken] = useState(0);
   const [timelineJumpToken, setTimelineJumpToken] = useState(0);
 
@@ -356,10 +357,10 @@ export default function App() {
   );
   const autoJumpEnabled = userState.autoJumpToNow ?? true;
 
-  // On initial load during active cruise days, jump Lineup tab to current day & time
+  // On initial load during active cruise days, jump Lineup tab to current day & time once
   useEffect(() => {
-    if (didInitialAutoJumpRef.current || !catalog) return;
-    didInitialAutoJumpRef.current = true;
+    if (didAutoJumpLineupRef.current || !catalog) return;
+    didAutoJumpLineupRef.current = true;
     if (activeTab === 'lineup' && isFestivalActive && autoJumpEnabled) {
       setSelectedDay(liveStatus.clock.festivalDate);
       setLineupJumpToken((t) => t + 1);
@@ -389,12 +390,14 @@ export default function App() {
     }
     tabScrollRef.current[activeTab] = window.scrollY;
     setActiveTab(tab);
-    if (tab === 'lineup' && isFestivalActive && autoJumpEnabled) {
+    if (tab === 'lineup' && !didAutoJumpLineupRef.current && isFestivalActive && autoJumpEnabled) {
+      didAutoJumpLineupRef.current = true;
       setSelectedDay(liveStatus.clock.festivalDate);
       setLineupJumpToken((t) => t + 1);
       return;
     }
-    if (tab === 'timeline' && isFestivalActive && autoJumpEnabled) {
+    if (tab === 'timeline' && !didAutoJumpTimelineRef.current && isFestivalActive && autoJumpEnabled) {
+      didAutoJumpTimelineRef.current = true;
       setTimelineDay(liveStatus.clock.festivalDate);
       setTimelineJumpToken((t) => t + 1);
       return;
@@ -763,7 +766,10 @@ export default function App() {
               <LineupView
                 catalog={catalog}
                 selectedDay={selectedDay}
-                onSelectDay={setSelectedDay}
+                onSelectDay={(day) => {
+                  didAutoJumpLineupRef.current = true;
+                  setSelectedDay(day);
+                }}
                 savedEventIds={userState.savedEventIds}
                 allTimelineItems={allTimelineItems}
                 timeOverrides={userState.timeOverrides}
@@ -783,7 +789,10 @@ export default function App() {
               <TimelineView
                 catalog={catalog}
                 selectedDay={timelineDay}
-                onSelectDay={setTimelineDay}
+                onSelectDay={(day) => {
+                  didAutoJumpTimelineRef.current = true;
+                  setTimelineDay(day);
+                }}
                 items={visibleTimelineItems}
                 clashes={allClashes}
                 conflictRanks={conflictRanks}
