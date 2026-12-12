@@ -305,6 +305,14 @@ export function ShipMapView({
         )}
       </div>
 
+      {/* Bar & Lounge Charter Disclaimer */}
+      <div className="rounded-2xl bg-[var(--bg-card)]/70 border border-[var(--border-subtle)] px-4 py-3 text-xs text-[var(--text-secondary)] flex items-start gap-2.5">
+        <Info className="w-4 h-4 text-[var(--accent-gold)] shrink-0 mt-0.5" aria-hidden="true" />
+        <p>
+          <strong className="text-white">Bar &amp; Lounge Hours Note:</strong> Because this is a full-ship music charter, standard bar, lounge, and Starbucks hours may vary or close temporarily for stage setups, soundchecks, or charter events. Check the onboard schedule or NCL app for live hours.
+        </p>
+      </div>
+
       {/* Deck-by-Deck Interactive Grid */}
       <div ref={decksRef} className="scroll-mt-20 space-y-3">
         {JOY_DECKS.map((d) => {
