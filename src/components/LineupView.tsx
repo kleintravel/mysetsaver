@@ -138,8 +138,8 @@ export function LineupView({
               }`}
             >
               <div className="text-xs font-black tracking-wide uppercase">{day.shortLabel}</div>
-              <div className="text-[11px] opacity-90 max-w-[168px] line-clamp-2 leading-tight">
-                {day.themeNight || day.portStatus}
+              <div className="text-[11px] opacity-90 max-w-[215px] line-clamp-2 leading-snug">
+                {(day.themeNight || day.portStatus).replace(/(\d)\s+(AM|PM)/gi, '$1\u00A0$2')}
               </div>
             </button>
           );

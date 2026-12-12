@@ -86,6 +86,7 @@ export default function App() {
   const [timelineDay, setTimelineDay] = useState<string>('all');
   const catalogRef = useRef<FestivalCatalog | null>(catalog);
   const lastSyncAttemptRef = useRef<number>(0);
+  const tabScrollRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     catalogRef.current = catalog;
@@ -343,14 +344,8 @@ export default function App() {
   );
   const liveNow = useLiveClock();
   const liveStatus = useMemo(
-    () =>
-      getNowAndNextStatus(
-        allTimelineItems,
-        userState.priorityOrder,
-        liveNow,
-        userState.shipTimeOffsetHours ?? 0,
-      ),
-    [allTimelineItems, userState.priorityOrder, liveNow, userState.shipTimeOffsetHours],
+    () => getNowAndNextStatus(allTimelineItems, userState.priorityOrder, liveNow, 0),
+    [allTimelineItems, userState.priorityOrder, liveNow],
   );
 
   const visibleTimelineItems = useMemo(() => {
@@ -362,13 +357,25 @@ export default function App() {
   }, [allTimelineItems, timelineDay, userState.priorityOrder, allClashes]);
 
   const handleSelectTab = (tab: 'lineup' | 'timeline' | 'hours' | 'map') => {
+    if (tab === activeTab) {
+      window.scrollTo({ top: 0, behavior: userState.reduceMotion ? 'auto' : 'smooth' });
+      return;
+    }
+    tabScrollRef.current[activeTab] = window.scrollY;
     setActiveTab(tab);
-    window.scrollTo({ top: 0, behavior: userState.reduceMotion ? 'auto' : 'smooth' });
+    const targetY = tabScrollRef.current[tab] ?? 0;
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: targetY, behavior: 'auto' });
+    });
   };
 
   const openVenueOnMap = (venue: string) => {
+    tabScrollRef.current[activeTab] = window.scrollY;
     setMapVenue(venue);
-    handleSelectTab('map');
+    setActiveTab('map');
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: userState.reduceMotion ? 'auto' : 'smooth' });
+    });
   };
 
   const toggleSaveEvent = (eventId: string) => {
@@ -705,10 +712,6 @@ export default function App() {
 
             <RightNowBanner
               days={catalog.days}
-              items={allTimelineItems}
-              priorityOrder={userState.priorityOrder}
-              shipTimeOffsetHours={userState.shipTimeOffsetHours ?? 0}
-              liveNow={liveNow}
               liveStatus={liveStatus}
               collapsed={Boolean(userState.collapsedRightNow)}
               onToggleCollapsed={() =>
@@ -716,9 +719,6 @@ export default function App() {
                   ...prev,
                   collapsedRightNow: !prev.collapsedRightNow,
                 }))
-              }
-              onChangeShipTimeOffset={(offset) =>
-                setUserState((prev) => ({ ...prev, shipTimeOffsetHours: offset }))
               }
               onOpenVenueOnMap={openVenueOnMap}
             />
@@ -786,7 +786,7 @@ export default function App() {
                     catalog={catalog}
                     selectedDay={selectedDay}
                     onSelectDay={setSelectedDay}
-                    shipTimeOffsetHours={userState.shipTimeOffsetHours ?? 0}
+                    shipTimeOffsetHours={0}
                     now={liveNow}
                   />
                 )}
