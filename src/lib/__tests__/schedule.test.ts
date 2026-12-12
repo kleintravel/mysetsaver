@@ -507,3 +507,68 @@ describe('security hardening', () => {
     expect(ics).toContain('DESCRIPTION:Line 1\\nLine 2');
   });
 });
+
+describe('ship offset & step-free accessibility wayfinding', () => {
+  it('applies shipTimeOffsetHours accurately in getNowAndNextStatus', () => {
+    const items: TimelineEntry[] = [
+      {
+        id: 'evt-1',
+        source: 'catalog',
+        kind: 'music',
+        title: 'Yellowcard',
+        day: '2027-01-22',
+        startTime: '22:15',
+        endTime: '23:30',
+        venue: 'Pool Deck',
+        venueLocation: 'Deck 16, MID',
+        isEditedLocally: false,
+      },
+    ];
+    // Phone clock reads 19:00 (e.g. Pacific Time), +3h offset -> 22:00 Ship Time (15 min until 22:15)
+    const phoneTime = new Date(2027, 0, 22, 19, 0, 0);
+    const status = getNowAndNextStatus(items, [], phoneTime, 3);
+    expect(status.clock.hhmm).toBe('22:00');
+    expect(status.nextItems[0]?.minutesUntil).toBe(15);
+  });
+
+  it('flags 1-deck jump with <= 20 min gap in step-free mode', () => {
+    const items: TimelineEntry[] = [
+      {
+        id: 'a',
+        source: 'catalog',
+        kind: 'music',
+        title: 'Atrium Set',
+        day: '2027-01-22',
+        startTime: '17:00',
+        endTime: '18:00',
+        venue: 'Atrium',
+        venueLocation: 'Deck 6, MID',
+        isEditedLocally: false,
+      },
+      {
+        id: 'b',
+        source: 'catalog',
+        kind: 'music',
+        title: 'Theater Set',
+        day: '2027-01-22',
+        startTime: '18:18',
+        endTime: '19:00',
+        venue: 'Joy Theater',
+        venueLocation: 'Deck 7, FWD',
+        isEditedLocally: false,
+      },
+    ];
+    expect(detectTightWalks(items, false)['b']).toBeUndefined();
+    const stepFreeWalks = detectTightWalks(items, true);
+    expect(stepFreeWalks['b']).toBeDefined();
+    expect(stepFreeWalks['b'].gapMinutes).toBe(18);
+  });
+
+  it('uses elevator-only wording without stairs in step-free ship directions', () => {
+    const theater = findVenueSpot('Joy Theater')!;
+    const dirs = getShipDirections({ deck: 6, zone: 'MID', label: 'Atrium' }, theater, true);
+    const joined = dirs.steps.join(' ');
+    expect(joined.toLowerCase()).toContain('elevator bank (step-free)');
+    expect(joined.toLowerCase()).not.toContain('stairs');
+  });
+});

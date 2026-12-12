@@ -236,11 +236,16 @@ export interface ShipDirections {
 export function getShipDirections(
   from: ShipOrigin | null,
   to: ShipSpot,
+  stepFree = false,
 ): ShipDirections {
   if (!from) {
     return {
       headline: `Head to Deck ${to.deck}, ${to.zone}`,
-      steps: [getElevatorTip(to.zone, null, to.deck)],
+      steps: [
+        stepFree
+          ? `Use ${to.zone === 'AFT' ? 'Aft (AFT)' : 'Forward (FWD)'} elevator bank (step-free) to Deck ${to.deck}.`
+          : getElevatorTip(to.zone, null, to.deck),
+      ],
     };
   }
 
@@ -256,19 +261,29 @@ export function getShipDirections(
   const steps: string[] = [];
 
   if (diff === 0) {
-    steps.push(`No elevator needed — you're already on Deck ${to.deck}.`);
+    steps.push(
+      stepFree
+        ? `No elevator needed — stay on level Deck ${to.deck} corridor.`
+        : `No elevator needed — you're already on Deck ${to.deck}.`,
+    );
   } else {
+    const modeSuffix = stepFree ? ' elevator bank (step-free)' : ' elevators or stairs';
     const bank =
       to.zone === 'FWD'
-        ? 'Take the Forward (FWD) elevators or stairs'
+        ? `Take the Forward (FWD)${modeSuffix}`
         : to.zone === 'AFT'
-          ? 'Take the Aft (AFT) elevators or stairs'
+          ? `Take the Aft (AFT)${modeSuffix}`
           : from.zone === 'FWD'
-            ? 'Take the Forward (FWD) elevators or stairs'
+            ? `Take the Forward (FWD)${modeSuffix}`
             : from.zone === 'AFT'
-              ? 'Take the Aft (AFT) elevators or stairs'
-              : 'Take either Forward or Aft elevators';
+              ? `Take the Aft (AFT)${modeSuffix}`
+              : stepFree
+                ? 'Take either Forward or Aft elevator bank (step-free)'
+                : 'Take either Forward or Aft elevators';
     steps.push(`${bank} ${diff > 0 ? 'up' : 'down'} ${Math.abs(diff)} ${deckWord} to Deck ${to.deck}.`);
+    if (stepFree) {
+      steps.push('Allow a few extra minutes for ship elevator queues between sets.');
+    }
   }
 
   if (from.zone && from.zone !== to.zone) {

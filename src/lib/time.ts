@@ -311,10 +311,13 @@ function parseShipLocation(venue: string, venueLocation?: string): ParsedShipLoc
 }
 
 /**
- * Flags consecutive non-overlapping items on the same day with 0..15 min gap
- * that cross FWD <-> AFT or jump >= 6 decks on the ship.
+ * Flags consecutive non-overlapping items on the same day with tight gaps
+ * that cross FWD <-> AFT or jump decks (or any deck change <= 20 min in step-free mode).
  */
-export function detectTightWalks(items: TimelineEntry[]): Record<string, TightWalkWarning> {
+export function detectTightWalks(
+  items: TimelineEntry[],
+  stepFree = false,
+): Record<string, TightWalkWarning> {
   const result: Record<string, TightWalkWarning> = {};
   const byDay = new Map<string, TimelineEntry[]>();
 
@@ -323,6 +326,8 @@ export function detectTightWalks(items: TimelineEntry[]): Record<string, TightWa
     arr.push(item);
     byDay.set(item.day, arr);
   }
+
+  const maxGap = stepFree ? 20 : 15;
 
   for (const dayItems of byDay.values()) {
     const sorted = [...dayItems].sort(
@@ -336,15 +341,16 @@ export function detectTightWalks(items: TimelineEntry[]): Record<string, TightWa
       if (prevEnd <= prevStart) prevEnd += 24 * 60;
       const nextStart = toFestivalMinutes(next.startTime);
       const gap = nextStart - prevEnd;
-      if (gap < 0 || gap > 15) continue;
+      if (gap < 0 || gap > maxGap) continue;
 
       const locA = parseShipLocation(prev.venue, prev.venueLocation);
       const locB = parseShipLocation(next.venue, next.venueLocation);
       const oppositeEnds =
         (locA.zone === 'FWD' && locB.zone === 'AFT') ||
         (locA.zone === 'AFT' && locB.zone === 'FWD');
-      const bigDeckJump =
-        locA.deck !== null && locB.deck !== null && Math.abs(locA.deck - locB.deck) >= 6;
+      const deckDiff =
+        locA.deck !== null && locB.deck !== null ? Math.abs(locA.deck - locB.deck) : 0;
+      const bigDeckJump = stepFree ? deckDiff >= 1 : deckDiff >= 6;
 
       if (oppositeEnds || bigDeckJump) {
         result[next.id] = {

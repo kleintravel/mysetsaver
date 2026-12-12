@@ -52,8 +52,81 @@
 }
 
 :root[data-theme="sunlight"] [class*="bg-[#"] {
-  background-color: #ffffff;
+  background-color: #e6f4ef;
+  border: 1px solid var(--border-subtle);
   color: #051614;
+}
+
+/* Larger Text Mode */
+:root[data-large-text="true"] {
+  font-size: 112.5%;
+}
+
+:root[data-large-text="true"] .text-\[10px\],
+:root[data-large-text="true"] .text-\[11px\] {
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+/* High Contrast & Strong Borders Mode */
+:root[data-high-contrast="true"] {
+  --border-subtle: #6ee7c0;
+  --text-secondary: #ffffff;
+  --text-muted: #cbeee4;
+}
+
+:root[data-high-contrast="true"][data-theme="sunlight"] {
+  --border-subtle: #051614;
+  --text-secondary: #051614;
+  --text-muted: #1e423d;
+}
+
+:root[data-high-contrast="true"] :focus-visible {
+  outline: 3px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+:root[data-high-contrast="true"] [aria-selected="true"],
+:root[data-high-contrast="true"] [aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Reduce Motion (manual toggle or OS preference) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+:root[data-reduce-motion="true"] *,
+:root[data-reduce-motion="true"] *::before,
+:root[data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Spacious Touch Targets & Clear Spacing */
+:root[data-spacious="true"] button,
+:root[data-spacious="true"] [role="tab"],
+:root[data-spacious="true"] select,
+:root[data-spacious="true"] input[type="search"],
+:root[data-spacious="true"] input[type="time"] {
+  min-height: 44px;
+}
+
+:root[data-spacious="true"] body {
+  line-height: 1.55;
+  letter-spacing: 0.012em;
 }
 
 html,

@@ -99,6 +99,17 @@ export function DataPrivacyModal({
             <div className="font-mono font-bold text-white text-right">
               {formatBytes(breakdown.catalogBytes)}
             </div>
+            <div>Airplane Mode / Offline App:</div>
+            <div className="font-bold text-[var(--accent-mint)] text-right">
+              {typeof navigator !== 'undefined' &&
+              'serviceWorker' in navigator &&
+              navigator.serviceWorker.controller &&
+              breakdown.catalogBytes > 0
+                ? 'Offline Ready ✓'
+                : breakdown.catalogBytes > 0
+                  ? 'Schedule Cached ✓'
+                  : 'Caching…'}
+            </div>
           </div>
         </div>
 

@@ -111,6 +111,12 @@ export const UserLocalStateSchema = z.object({
   autographPicks: z.record(z.string(), z.array(z.string())).optional(),
   sunlightMode: z.boolean().optional(),
   dismissedTipBanner: z.boolean().optional(),
+  largeText: z.boolean().optional(),
+  highContrast: z.boolean().optional(),
+  reduceMotion: z.boolean().optional(),
+  stepFreeRouting: z.boolean().optional(),
+  spaciousUi: z.boolean().optional(),
+  collapsedRightNow: z.boolean().optional(),
 });
 
 export type CrewMember = z.infer<typeof CrewMemberSchema>;

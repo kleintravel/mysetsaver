@@ -1,14 +1,37 @@
 import { useDeferredValue, useMemo, useState } from 'react';
-import { Clock, DoorOpen, Heart, MapPin, Music, Pencil, Search, Sparkles, Users } from 'lucide-react';
+import {
+  AlertTriangle,
+  Clock,
+  DoorOpen,
+  Heart,
+  MapPin,
+  Music,
+  Pencil,
+  Search,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import { AutographBandsPanel } from './AutographBandsPanel';
-import { formatTimeRange, toFestivalMinutes } from '../lib/time';
-import type { CrewMember, FestivalCatalog, ScheduleEvent, TimeOverride } from '../types/schedule';
+import {
+  computeOverlapMinutes,
+  formatTime12h,
+  formatTimeRange,
+  toFestivalMinutes,
+} from '../lib/time';
+import type {
+  CrewMember,
+  FestivalCatalog,
+  ScheduleEvent,
+  TimeOverride,
+  TimelineEntry,
+} from '../types/schedule';
 
 interface LineupViewProps {
   catalog: FestivalCatalog;
   selectedDay: string;
   onSelectDay: (day: string) => void;
   savedEventIds: string[];
+  allTimelineItems: TimelineEntry[];
   timeOverrides: Record<string, TimeOverride>;
   crewSchedules: CrewMember[];
   autographPicks: Record<string, string[]>;
@@ -23,6 +46,7 @@ export function LineupView({
   selectedDay,
   onSelectDay,
   savedEventIds,
+  allTimelineItems,
   timeOverrides,
   crewSchedules,
   autographPicks,
@@ -94,22 +118,27 @@ export function LineupView({
       {/* Day Selector */}
       <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1" role="tablist" aria-label="Festival days">
         {catalog.days.map((day) => {
-          const active = day.date === selectedDay;
+          const active = !isAllDaysSearch && day.date === selectedDay;
           return (
             <button
               key={day.id}
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => onSelectDay(day.date)}
+              onClick={() => {
+                if (searchQuery) setSearchQuery('');
+                onSelectDay(day.date);
+              }}
               className={`shrink-0 px-4 py-2 rounded-2xl text-left border transition-all ${
                 active
                   ? 'bg-[var(--accent-pink)] border-[var(--accent-pink)] text-white shadow-lg'
-                  : 'bg-[var(--bg-card)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)]'
+                  : isAllDaysSearch
+                    ? 'bg-[var(--bg-card)]/60 border-[var(--border-subtle)] text-[var(--text-muted)] opacity-65 hover:opacity-100'
+                    : 'bg-[var(--bg-card)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)]'
               }`}
             >
               <div className="text-xs font-black tracking-wide uppercase">{day.shortLabel}</div>
-              <div className="text-[11px] opacity-90 truncate max-w-[140px]">
+              <div className="text-[11px] opacity-90 max-w-[168px] line-clamp-2 leading-tight">
                 {day.themeNight || day.portStatus}
               </div>
             </button>
@@ -211,6 +240,12 @@ export function LineupView({
               const saved = savedSet.has(event.id);
               const crewGoing = crewByEvent.get(event.id) ?? [];
               const hasDoors = Boolean(event.subtitle && /doors/i.test(event.subtitle));
+              const overlappingEntry = allTimelineItems.find(
+                (t) =>
+                  t.id !== event.id &&
+                  t.day === effectiveDay &&
+                  computeOverlapMinutes(effectiveStart, effectiveEnd, t.startTime, t.endTime) > 0,
+              );
 
               return (
                 <li
@@ -289,6 +324,15 @@ export function LineupView({
                         <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#a5f3fc] pt-0.5">
                           <Users className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Crew going: {crewGoing.join(', ')}</span>
+                        </div>
+                      )}
+
+                      {overlappingEntry && (
+                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-[#382d12] border border-[var(--accent-gold)]/50 text-[#fde68a]">
+                          <AlertTriangle className="w-3 h-3 text-[var(--accent-gold)] shrink-0" aria-hidden="true" />
+                          <span>
+                            Overlaps {overlappingEntry.title} ({formatTime12h(overlappingEntry.startTime)})
+                          </span>
                         </div>
                       )}
 

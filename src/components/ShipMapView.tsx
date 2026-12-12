@@ -26,11 +26,19 @@ interface ShipMapViewProps {
   catalog: FestivalCatalog;
   cabinNumber: string;
   initialVenue?: string | null;
+  stepFreeRouting?: boolean;
+  reduceMotion?: boolean;
 }
 
 const DECK_NUMBERS = [19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5];
 
-export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewProps) {
+export function ShipMapView({
+  catalog,
+  cabinNumber,
+  initialVenue,
+  stepFreeRouting = false,
+  reduceMotion = false,
+}: ShipMapViewProps) {
   const cabinDeck = useMemo(() => parseCabinDeck(cabinNumber), [cabinNumber]);
   const detailRef = useRef<HTMLDivElement>(null);
   const decksRef = useRef<HTMLDivElement>(null);
@@ -76,8 +84,8 @@ export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewP
   }, [originMode, cabinDeck, customDeck, customZone]);
 
   const directions = useMemo(
-    () => getShipDirections(origin, selectedSpot),
-    [origin, selectedSpot],
+    () => getShipDirections(origin, selectedSpot, stepFreeRouting),
+    [origin, selectedSpot, stepFreeRouting],
   );
 
   const dayMap = useMemo(
@@ -104,7 +112,10 @@ export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewP
     setSelectedSpotId(spotId);
     setJustUpdated(true);
     setTimeout(() => setJustUpdated(false), 1600);
-    detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    detailRef.current?.scrollIntoView({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
   };
 
   return (
@@ -124,6 +135,11 @@ export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewP
           {cabinDeck && (
             <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold bg-[#2c1934] border border-[var(--accent-pink)] text-[var(--accent-pink-hover)]">
               Your Cabin: Deck {cabinDeck}
+            </span>
+          )}
+          {stepFreeRouting && (
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-extrabold bg-[#0e3f35] border border-[var(--accent-mint)] text-[var(--accent-mint)]">
+              Step-Free / Elevator Route
             </span>
           )}
         </div>
@@ -171,7 +187,12 @@ export function ShipMapView({ catalog, cabinNumber, initialVenue }: ShipMapViewP
             </label>
             <button
               type="button"
-              onClick={() => decksRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              onClick={() =>
+                decksRef.current?.scrollIntoView({
+                  behavior: reduceMotion ? 'auto' : 'smooth',
+                  block: 'start',
+                })
+              }
               className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--text-secondary)] hover:text-white"
             >
               <span>Browse Decks</span>

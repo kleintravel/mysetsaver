@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { CalendarDays, Clock, Compass, Heart, ListMusic, X } from 'lucide-react';
-import { Header } from './components/Header';
+import { Header, type SyncStatus } from './components/Header';
 import { InstallBanner } from './components/InstallBanner';
 import { LineupView } from './components/LineupView';
 import { ModalDialog } from './components/ModalDialog';
@@ -8,9 +8,14 @@ import { ReminderAlert } from './components/ReminderAlert';
 import { RightNowBanner } from './components/RightNowBanner';
 import { TimelineView } from './components/TimelineView';
 import { useToast } from './components/ToastProvider';
+import type { AccessibilityPrefKey } from './components/AccessibilityModal';
 import { downloadIcsFile, generateIcsCalendar } from './lib/calendar';
 import { checkForAppUpdate, setupAutoReloadOnUpdate } from './lib/pwaUpdate';
 import { decodeShareParam, type SharePayload } from './lib/share';
+
+const AccessibilityModal = lazy(() =>
+  import('./components/AccessibilityModal').then((m) => ({ default: m.AccessibilityModal })),
+);
 
 const DataPrivacyModal = lazy(() =>
   import('./components/DataPrivacyModal').then((m) => ({ default: m.DataPrivacyModal })),
@@ -70,8 +75,8 @@ export default function App() {
   const [catalog, setCatalog] = useState<FestivalCatalog | null>(() => loadCachedCatalog());
   const [loading, setLoading] = useState(() => catalog === null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [isOnline, setIsOnline] = useState(
-    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(
+    typeof navigator !== 'undefined' && navigator.onLine ? 'synced' : 'offline-cache',
   );
 
   const [userState, setUserState] = useState<UserLocalState>(() => loadUserState());
@@ -79,7 +84,6 @@ export default function App() {
   const [mapVenue, setMapVenue] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string>('2027-01-22');
   const [timelineDay, setTimelineDay] = useState<string>('all');
-  const [syncing, setSyncing] = useState(false);
   const catalogRef = useRef<FestivalCatalog | null>(catalog);
   const lastSyncAttemptRef = useRef<number>(0);
 
@@ -99,16 +103,33 @@ export default function App() {
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
   const [helpModalOpen, setHelpModalOpen] = useState(false);
+  const [a11yModalOpen, setA11yModalOpen] = useState(false);
   const [pendingShare, setPendingShare] = useState<SharePayload | null>(null);
 
-  // Sync Sunlight Mode theme attribute on <html>
+  // Sync Sunlight Mode & Accessibility attributes on <html>
   useEffect(() => {
-    if (userState.sunlightMode) {
-      document.documentElement.dataset.theme = 'sunlight';
-    } else {
-      delete document.documentElement.dataset.theme;
-    }
-  }, [userState.sunlightMode]);
+    const root = document.documentElement;
+    if (userState.sunlightMode) root.dataset.theme = 'sunlight';
+    else delete root.dataset.theme;
+
+    if (userState.largeText) root.dataset.largeText = 'true';
+    else delete root.dataset.largeText;
+
+    if (userState.highContrast) root.dataset.highContrast = 'true';
+    else delete root.dataset.highContrast;
+
+    if (userState.reduceMotion) root.dataset.reduceMotion = 'true';
+    else delete root.dataset.reduceMotion;
+
+    if (userState.spaciousUi) root.dataset.spacious = 'true';
+    else delete root.dataset.spacious;
+  }, [
+    userState.sunlightMode,
+    userState.largeText,
+    userState.highContrast,
+    userState.reduceMotion,
+    userState.spaciousUi,
+  ]);
 
   // Persist user state locally on every change
   useEffect(() => {
@@ -118,6 +139,7 @@ export default function App() {
   const syncSchedule = useCallback(
     async (manual: boolean) => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setSyncStatus('offline-cache');
         if (manual) {
           showToast("You're offline — using your saved schedule", 'info');
         }
@@ -125,13 +147,14 @@ export default function App() {
       }
 
       lastSyncAttemptRef.current = Date.now();
-      setSyncing(true);
+      setSyncStatus('syncing');
       void checkForAppUpdate();
 
       const prevCatalog = catalogRef.current;
 
       try {
         let nextCatalog: FestivalCatalog | null = null;
+        let fetchedLive = false;
         try {
           const endpoint = manual ? '/api/schedule?refresh=1' : '/api/schedule';
           const signal =
@@ -142,7 +165,10 @@ export default function App() {
           const ct = apiRes.headers.get('content-type') ?? '';
           if (apiRes.ok && ct.includes('application/json')) {
             const parsed = FestivalCatalogSchema.safeParse(await apiRes.json());
-            if (parsed.success) nextCatalog = parsed.data;
+            if (parsed.success) {
+              nextCatalog = parsed.data;
+              fetchedLive = true;
+            }
           }
         } catch {
           // Fall through to direct Google Sheet or static fallback
@@ -158,6 +184,7 @@ export default function App() {
           ).catch(() => ({ ok: false as const, error: 'Sheet fetch failed' }));
           if (sheetResult.ok) {
             nextCatalog = sheetResult.catalog;
+            fetchedLive = true;
           }
         }
 
@@ -180,6 +207,7 @@ export default function App() {
 
         setCatalog(nextCatalog);
         saveCachedCatalog(nextCatalog);
+        setSyncStatus(fetchedLive ? 'synced' : 'offline-cache');
         if (nextCatalog.days[0]) {
           setSelectedDay((prev) =>
             nextCatalog.days.some((d) => d.date === prev) ? prev : nextCatalog.days[0].date,
@@ -192,6 +220,7 @@ export default function App() {
           showToast('Schedule updated with latest changes!', 'success');
         }
       } catch (err) {
+        setSyncStatus('offline-cache');
         const msg = err instanceof Error ? err.message : 'Unable to load schedule';
         if (manual) {
           showToast(msg, 'error');
@@ -200,7 +229,6 @@ export default function App() {
         }
       } finally {
         setLoading(false);
-        setSyncing(false);
       }
     },
     [showToast],
@@ -212,10 +240,9 @@ export default function App() {
   // Online/offline listeners + auto-sync when connected or returning after 5+ min
   useEffect(() => {
     const onOnline = () => {
-      setIsOnline(true);
       void syncSchedule(false);
     };
-    const onOffline = () => setIsOnline(false);
+    const onOffline = () => setSyncStatus('offline-cache');
     const onVisibilityChange = () => {
       if (
         document.visibilityState === 'visible' &&
@@ -306,7 +333,10 @@ export default function App() {
   }, [catalog, userState.savedEventIds, userState.timeOverrides, userState.personalItems]);
 
   const allClashes = useMemo(() => detectClashes(allTimelineItems), [allTimelineItems]);
-  const tightWalks = useMemo(() => detectTightWalks(allTimelineItems), [allTimelineItems]);
+  const tightWalks = useMemo(
+    () => detectTightWalks(allTimelineItems, Boolean(userState.stepFreeRouting)),
+    [allTimelineItems, userState.stepFreeRouting],
+  );
   const conflictRanks = useMemo(
     () => getConflictRankMap(allTimelineItems, allClashes, userState.priorityOrder),
     [allTimelineItems, allClashes, userState.priorityOrder],
@@ -331,10 +361,14 @@ export default function App() {
     return sortTimelineItems(filtered, 'time', userState.priorityOrder, allClashes);
   }, [allTimelineItems, timelineDay, userState.priorityOrder, allClashes]);
 
+  const handleSelectTab = (tab: 'lineup' | 'timeline' | 'hours' | 'map') => {
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: userState.reduceMotion ? 'auto' : 'smooth' });
+  };
+
   const openVenueOnMap = (venue: string) => {
     setMapVenue(venue);
-    setActiveTab('map');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    handleSelectTab('map');
   };
 
   const toggleSaveEvent = (eventId: string) => {
@@ -600,13 +634,8 @@ export default function App() {
         festivalName={catalog.festivalName}
         shipName={catalog.shipName}
         cabinNumber={userState.cabinNumber}
-        isOnline={isOnline}
-        isSyncing={syncing}
+        syncStatus={syncStatus}
         lastSyncedAt={catalog.updatedAt}
-        sunlightMode={Boolean(userState.sunlightMode)}
-        onToggleSunlight={() =>
-          setUserState((prev) => ({ ...prev, sunlightMode: !prev.sunlightMode }))
-        }
         onOpenHelp={() => setHelpModalOpen(true)}
         onOpenCabin={() => {
           setCabinDraft(userState.cabinNumber);
@@ -617,8 +646,9 @@ export default function App() {
         onOpenShare={() => setShareModalOpen(true)}
         onOpenWallpaper={() => setWallpaperModalOpen(true)}
         onOpenPrivacy={() => setPrivacyModalOpen(true)}
+        onOpenAccessibility={() => setA11yModalOpen(true)}
         onSyncSchedule={() => void syncSchedule(true)}
-        onNavigateHome={() => setActiveTab('lineup')}
+        onNavigateHome={() => handleSelectTab('lineup')}
       />
 
       <main id="main-content" tabIndex={-1} className="flex-1 max-w-4xl w-full mx-auto px-4 py-5 pb-24">
@@ -680,6 +710,13 @@ export default function App() {
               shipTimeOffsetHours={userState.shipTimeOffsetHours ?? 0}
               liveNow={liveNow}
               liveStatus={liveStatus}
+              collapsed={Boolean(userState.collapsedRightNow)}
+              onToggleCollapsed={() =>
+                setUserState((prev) => ({
+                  ...prev,
+                  collapsedRightNow: !prev.collapsedRightNow,
+                }))
+              }
               onChangeShipTimeOffset={(offset) =>
                 setUserState((prev) => ({ ...prev, shipTimeOffsetHours: offset }))
               }
@@ -692,6 +729,7 @@ export default function App() {
                 selectedDay={selectedDay}
                 onSelectDay={setSelectedDay}
                 savedEventIds={userState.savedEventIds}
+                allTimelineItems={allTimelineItems}
                 timeOverrides={userState.timeOverrides}
                 crewSchedules={userState.crewSchedules ?? []}
                 autographPicks={userState.autographPicks ?? {}}
@@ -758,6 +796,8 @@ export default function App() {
                     catalog={catalog}
                     cabinNumber={userState.cabinNumber}
                     initialVenue={mapVenue}
+                    stepFreeRouting={Boolean(userState.stepFreeRouting)}
+                    reduceMotion={Boolean(userState.reduceMotion)}
                   />
                 )}
               </Suspense>
@@ -773,7 +813,7 @@ export default function App() {
           <div className="max-w-4xl mx-auto grid grid-cols-4">
             <button
               type="button"
-              onClick={() => setActiveTab('lineup')}
+              onClick={() => handleSelectTab('lineup')}
               className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-bold transition-colors ${
                 activeTab === 'lineup'
                   ? 'text-[var(--accent-pink-hover)]'
@@ -786,7 +826,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setActiveTab('timeline')}
+              onClick={() => handleSelectTab('timeline')}
               className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-bold transition-colors relative ${
                 activeTab === 'timeline'
                   ? 'text-[var(--accent-pink-hover)]'
@@ -806,7 +846,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setActiveTab('hours')}
+              onClick={() => handleSelectTab('hours')}
               className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-bold transition-colors ${
                 activeTab === 'hours'
                   ? 'text-[var(--accent-pink-hover)]'
@@ -819,7 +859,7 @@ export default function App() {
 
             <button
               type="button"
-              onClick={() => setActiveTab('map')}
+              onClick={() => handleSelectTab('map')}
               className={`flex flex-col items-center justify-center gap-1 py-2.5 text-xs font-bold transition-colors ${
                 activeTab === 'map'
                   ? 'text-[var(--accent-pink-hover)]'
@@ -979,6 +1019,17 @@ export default function App() {
               }))
             }
             onPurgeAll={handlePurgeAll}
+          />
+        )}
+
+        {a11yModalOpen && (
+          <AccessibilityModal
+            open={a11yModalOpen}
+            onClose={() => setA11yModalOpen(false)}
+            userState={userState}
+            onTogglePref={(key: AccessibilityPrefKey) =>
+              setUserState((prev) => ({ ...prev, [key]: !prev[key] }))
+            }
           />
         )}
       </Suspense>
