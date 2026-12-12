@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
+  Coffee,
   Compass,
   ExternalLink,
   Info,
@@ -8,6 +9,7 @@ import {
   Music,
   Navigation,
   Utensils,
+  Wine,
 } from 'lucide-react';
 import { formatTimeRange, toFestivalMinutes } from '../lib/time';
 import {
@@ -357,6 +359,12 @@ export function ShipMapView({
                               {spot.category === 'dining' && (
                                 <Utensils className="w-3 h-3 shrink-0" aria-hidden="true" />
                               )}
+                              {spot.category === 'bar' &&
+                                (spot.id.startsWith('starbucks') ? (
+                                  <Coffee className="w-3 h-3 shrink-0 text-[var(--accent-mint)]" aria-hidden="true" />
+                                ) : (
+                                  <Wine className="w-3 h-3 shrink-0 text-[var(--accent-gold)]" aria-hidden="true" />
+                                ))}
                               {spot.category === 'info' && (
                                 <Info className="w-3 h-3 shrink-0" aria-hidden="true" />
                               )}

@@ -1,5 +1,6 @@
 import {
   Accessibility,
+  Clock,
   Contrast,
   Eye,
   Footprints,
@@ -16,7 +17,8 @@ export type AccessibilityPrefKey =
   | 'highContrast'
   | 'reduceMotion'
   | 'stepFreeRouting'
-  | 'spaciousUi';
+  | 'spaciousUi'
+  | 'autoJumpToNow';
 
 interface AccessibilityModalProps {
   open: boolean;
@@ -70,6 +72,13 @@ const OPTIONS: ToggleOption[] = [
     description: 'Enforces 44px+ tap targets and extra reading spacing.',
     Icon: Maximize2,
   },
+  {
+    key: 'autoJumpToNow',
+    label: 'Auto-Jump to Live Day & Time (Lineup)',
+    description:
+      'Once the cruise starts, opening the Lineup tab jumps to today and the current set.',
+    Icon: Clock,
+  },
 ];
 
 export function AccessibilityModal({
@@ -95,7 +104,7 @@ export function AccessibilityModal({
 
         <div className="space-y-2" role="group" aria-label="Display and accessibility settings">
           {OPTIONS.map(({ key, label, description, Icon }) => {
-            const enabled = Boolean(userState[key]);
+            const enabled = key === 'autoJumpToNow' ? (userState.autoJumpToNow ?? true) : Boolean(userState[key]);
             return (
               <button
                 key={key}

@@ -571,4 +571,17 @@ describe('ship offset & step-free accessibility wayfinding', () => {
     expect(joined.toLowerCase()).toContain('elevator bank (step-free)');
     expect(joined.toLowerCase()).not.toContain('stairs');
   });
+
+  it('finds Starbucks and standard Norwegian Joy bars on the Ship Map', () => {
+    const starbucks = findVenueSpot('Starbucks');
+    expect(starbucks).not.toBeNull();
+    expect([5, 15]).toContain(starbucks!.deck);
+
+    const sugarcane = findVenueSpot('Sugarcane Mojito Bar');
+    expect(sugarcane?.deck).toBe(8);
+    expect(sugarcane?.category).toBe('bar');
+
+    const maltings = findVenueSpot('Maltings Whiskey Bar');
+    expect(maltings?.deck).toBe(6);
+  });
 });

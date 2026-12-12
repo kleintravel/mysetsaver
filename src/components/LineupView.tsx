@@ -1,4 +1,4 @@
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Clock,
@@ -17,6 +17,7 @@ import {
   formatTime12h,
   formatTimeRange,
   toFestivalMinutes,
+  type FestivalClock,
 } from '../lib/time';
 import type {
   CrewMember,
@@ -39,6 +40,9 @@ interface LineupViewProps {
   onOpenVenueOnMap: (venue: string) => void;
   onToggleSave: (eventId: string) => void;
   onEditTime: (event: ScheduleEvent) => void;
+  liveClock?: FestivalClock;
+  autoJumpToken?: number;
+  reduceMotion?: boolean;
 }
 
 export function LineupView({
@@ -54,7 +58,11 @@ export function LineupView({
   onOpenVenueOnMap,
   onToggleSave,
   onEditTime,
+  liveClock,
+  autoJumpToken = 0,
+  reduceMotion = false,
 }: LineupViewProps) {
+  const listRef = useRef<HTMLUListElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearch = useDeferredValue(searchQuery);
   const [kindFilter, setKindFilter] = useState<'all' | 'music' | 'non-music'>('all');
@@ -112,6 +120,29 @@ export function LineupView({
         return toFestivalMinutes(a.effectiveStart) - toFestivalMinutes(b.effectiveStart);
       });
   }, [catalog.events, timeOverrides, selectedDay, isAllDaysSearch, kindFilter, venueFilter, deferredSearch]);
+
+  useEffect(() => {
+    if (autoJumpToken <= 0 || isAllDaysSearch || !liveClock) return;
+    if (selectedDay !== liveClock.festivalDate) return;
+
+    const target = filteredEvents.find((item) => {
+      const startMin = toFestivalMinutes(item.effectiveStart);
+      let endMin = toFestivalMinutes(item.effectiveEnd);
+      if (endMin <= startMin) endMin += 24 * 60;
+      return endMin > liveClock.festivalMinutes;
+    });
+
+    if (!target || !listRef.current) return;
+    const el = listRef.current.querySelector(`[data-event-id="${CSS.escape(target.event.id)}"]`);
+    if (el instanceof HTMLElement) {
+      requestAnimationFrame(() => {
+        el.scrollIntoView({
+          behavior: reduceMotion ? 'auto' : 'smooth',
+          block: 'center',
+        });
+      });
+    }
+  }, [autoJumpToken, isAllDaysSearch, liveClock, selectedDay, filteredEvents, reduceMotion]);
 
   return (
     <section aria-label="Festival lineup" className="space-y-4">
@@ -234,7 +265,7 @@ export function LineupView({
           </p>
         </div>
       ) : (
-        <ul className="space-y-3" role="list">
+        <ul ref={listRef} className="space-y-3" role="list">
           {filteredEvents.map(
             ({ event, effectiveDay, effectiveStart, effectiveEnd, effectiveVenue, isEdited }) => {
               const saved = savedSet.has(event.id);
@@ -250,6 +281,7 @@ export function LineupView({
               return (
                 <li
                   key={event.id}
+                  data-event-id={event.id}
                   className={`rounded-2xl border p-4 transition-all ${
                     saved
                       ? 'bg-[#154b44] border-[var(--accent-pink)] shadow-md'

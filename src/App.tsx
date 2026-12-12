@@ -87,6 +87,8 @@ export default function App() {
   const catalogRef = useRef<FestivalCatalog | null>(catalog);
   const lastSyncAttemptRef = useRef<number>(0);
   const tabScrollRef = useRef<Record<string, number>>({});
+  const didInitialAutoJumpRef = useRef(false);
+  const [lineupJumpToken, setLineupJumpToken] = useState(0);
 
   useEffect(() => {
     catalogRef.current = catalog;
@@ -347,6 +349,21 @@ export default function App() {
     () => getNowAndNextStatus(allTimelineItems, userState.priorityOrder, liveNow, 0),
     [allTimelineItems, userState.priorityOrder, liveNow],
   );
+  const isFestivalActive = useMemo(
+    () => Boolean(catalog?.days.some((d) => d.date === liveStatus.clock.festivalDate)),
+    [catalog, liveStatus.clock.festivalDate],
+  );
+  const autoJumpEnabled = userState.autoJumpToNow ?? true;
+
+  // On initial load during active cruise days, jump Lineup tab to current day & time
+  useEffect(() => {
+    if (didInitialAutoJumpRef.current || !catalog) return;
+    didInitialAutoJumpRef.current = true;
+    if (activeTab === 'lineup' && isFestivalActive && autoJumpEnabled) {
+      setSelectedDay(liveStatus.clock.festivalDate);
+      setLineupJumpToken((t) => t + 1);
+    }
+  }, [catalog, activeTab, isFestivalActive, autoJumpEnabled, liveStatus.clock.festivalDate]);
 
   const visibleTimelineItems = useMemo(() => {
     const filtered =
@@ -358,11 +375,21 @@ export default function App() {
 
   const handleSelectTab = (tab: 'lineup' | 'timeline' | 'hours' | 'map') => {
     if (tab === activeTab) {
-      window.scrollTo({ top: 0, behavior: userState.reduceMotion ? 'auto' : 'smooth' });
+      if (tab === 'lineup' && isFestivalActive && autoJumpEnabled) {
+        setSelectedDay(liveStatus.clock.festivalDate);
+        setLineupJumpToken((t) => t + 1);
+      } else {
+        window.scrollTo({ top: 0, behavior: userState.reduceMotion ? 'auto' : 'smooth' });
+      }
       return;
     }
     tabScrollRef.current[activeTab] = window.scrollY;
     setActiveTab(tab);
+    if (tab === 'lineup' && isFestivalActive && autoJumpEnabled) {
+      setSelectedDay(liveStatus.clock.festivalDate);
+      setLineupJumpToken((t) => t + 1);
+      return;
+    }
     const targetY = tabScrollRef.current[tab] ?? 0;
     requestAnimationFrame(() => {
       window.scrollTo({ top: targetY, behavior: 'auto' });
@@ -737,6 +764,9 @@ export default function App() {
                 onOpenVenueOnMap={openVenueOnMap}
                 onToggleSave={toggleSaveEvent}
                 onEditTime={(evt) => setEditingEvent(evt)}
+                liveClock={liveStatus.clock}
+                autoJumpToken={lineupJumpToken}
+                reduceMotion={Boolean(userState.reduceMotion)}
               />
             )}
 
@@ -1028,7 +1058,10 @@ export default function App() {
             onClose={() => setA11yModalOpen(false)}
             userState={userState}
             onTogglePref={(key: AccessibilityPrefKey) =>
-              setUserState((prev) => ({ ...prev, [key]: !prev[key] }))
+              setUserState((prev) => ({
+                ...prev,
+                [key]: key === 'autoJumpToNow' ? !(prev.autoJumpToNow ?? true) : !prev[key],
+              }))
             }
           />
         )}

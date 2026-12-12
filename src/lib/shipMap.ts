@@ -1,5 +1,5 @@
 export type ShipZone = 'FWD' | 'MID' | 'AFT';
-export type SpotCategory = 'stage' | 'dining' | 'info';
+export type SpotCategory = 'stage' | 'dining' | 'bar' | 'info';
 
 export interface ShipSpot {
   id: string;
@@ -55,6 +55,22 @@ export const JOY_SPOTS: ShipSpot[] = [
     category: 'stage',
     description: 'Main Outdoor Headliner Stage & Sail Away Family Photo.',
   },
+  {
+    id: 'waves-pool-bar',
+    name: 'Waves Pool Bar',
+    deck: 16,
+    zone: 'MID',
+    category: 'bar',
+    description: 'Main outdoor pool bar right by the Pool Deck Stage (Deck 16 Mid).',
+  },
+  {
+    id: 'surf-bar',
+    name: 'Surf Bar',
+    deck: 16,
+    zone: 'MID',
+    category: 'bar',
+    description: 'Outdoor sun-deck bar near the Pool Deck (Deck 16 Mid).',
+  },
   // Deck 15
   {
     id: 'observation-merch',
@@ -64,6 +80,23 @@ export const JOY_SPOTS: ShipSpot[] = [
     zone: 'FWD',
     category: 'info',
     description: 'Official E.N.D. Cruise Merch Store & panoramic forward lounge.',
+  },
+  {
+    id: 'starbucks-15',
+    name: 'Starbucks (Observation Lounge)',
+    aliases: ['Starbucks', 'Starbucks Deck 15'],
+    deck: 15,
+    zone: 'FWD',
+    category: 'bar',
+    description: 'Starbucks coffee counter right outside the Observation Lounge (Deck 15 Forward).',
+  },
+  {
+    id: 'observation-bar',
+    name: 'Observation Lounge Bar',
+    deck: 15,
+    zone: 'FWD',
+    category: 'bar',
+    description: 'Full-service indoor bar with 180-degree forward ocean views (Deck 15 Forward).',
   },
   // Deck 8
   {
@@ -77,10 +110,20 @@ export const JOY_SPOTS: ShipSpot[] = [
   {
     id: 'district-brewhouse',
     name: 'District Brewhouse',
+    aliases: ['The District Brew House'],
     deck: 8,
     zone: 'FWD',
     category: 'stage',
-    description: 'Off-Key Karaoke & Sing It Sad Karaoke (Deck 8 Forward).',
+    description: 'Off-Key Karaoke, Sing It Sad Karaoke & craft beer hall (Deck 8 Forward).',
+  },
+  {
+    id: 'humidor-cigar',
+    name: 'The Humidor Cigar Lounge',
+    aliases: ['Humidor'],
+    deck: 8,
+    zone: 'FWD',
+    category: 'bar',
+    description: 'Enclosed indoor cigar & spirits lounge (Deck 8 Forward).',
   },
   {
     id: 'la-cucina',
@@ -100,6 +143,42 @@ export const JOY_SPOTS: ShipSpot[] = [
     description: 'Seafood Specialty Dining & Autograph Sessions.',
   },
   {
+    id: 'sugarcane-mojito',
+    name: 'Sugarcane Mojito Bar',
+    aliases: ['Sugarcane'],
+    deck: 8,
+    zone: 'MID',
+    category: 'bar',
+    description: 'Freshly muddled mojitos & rum cocktails (Deck 8 Mid / Waterfront).',
+  },
+  {
+    id: 'cavern-club',
+    name: 'The Cavern Club',
+    aliases: ['Cavern Club'],
+    deck: 8,
+    zone: 'MID',
+    category: 'bar',
+    description: 'Live rock-and-roll lounge & bar (Deck 8 Mid).',
+  },
+  {
+    id: 'cellars-wine-bar',
+    name: 'The Cellars Wine Bar',
+    aliases: ['The Cellars'],
+    deck: 8,
+    zone: 'MID',
+    category: 'bar',
+    description: 'Michael Mondavi Family Wine Bar (Deck 8 Mid).',
+  },
+  {
+    id: 'a-list-bar',
+    name: 'The A-List Bar',
+    aliases: ['A-List Bar'],
+    deck: 8,
+    zone: 'AFT',
+    category: 'bar',
+    description: 'Cocktail lounge near Cagney’s Steakhouse (Deck 8 Aft).',
+  },
+  {
     id: 'cagneys',
     name: "Cagney's Steakhouse",
     aliases: ["Cagney's"],
@@ -116,6 +195,23 @@ export const JOY_SPOTS: ShipSpot[] = [
     zone: 'FWD',
     category: 'stage',
     description: 'Main Indoor Theater — arrive early when Doors Open times are listed.',
+  },
+  {
+    id: 'the-local',
+    name: 'The Local Bar & Grill',
+    aliases: ['The Local'],
+    deck: 7,
+    zone: 'MID',
+    category: 'bar',
+    description: '24/7 pub food & full bar overlooking the Atrium (Deck 7 Mid).',
+  },
+  {
+    id: 'skyline-bar',
+    name: 'Skyline Bar',
+    deck: 7,
+    zone: 'MID',
+    category: 'bar',
+    description: 'Casino video-wall bar & lounge (Deck 7 Mid).',
   },
   {
     id: 'casino-tattoo',
@@ -153,6 +249,23 @@ export const JOY_SPOTS: ShipSpot[] = [
     description: 'Atrium Stage, Sixthman Guest Services, HeartSupport PenPals & Barbershop.',
   },
   {
+    id: 'atrium-bar',
+    name: 'Atrium Bar',
+    deck: 6,
+    zone: 'MID',
+    category: 'bar',
+    description: 'Central grand Atrium bar (Deck 6 Mid).',
+  },
+  {
+    id: 'maltings-whiskey',
+    name: 'Maltings Whiskey Bar',
+    aliases: ['Maltings'],
+    deck: 6,
+    zone: 'MID',
+    category: 'bar',
+    description: 'Whiskey & craft cocktail lounge (Deck 6 Mid).',
+  },
+  {
     id: 'the-social',
     name: 'The Social',
     deck: 6,
@@ -168,9 +281,27 @@ export const JOY_SPOTS: ShipSpot[] = [
     category: 'dining',
     description: 'Hibachi Specialty Dining (Deck 6 Mid).',
   },
+  {
+    id: 'mixx-bar',
+    name: 'Mixx Bar',
+    deck: 6,
+    zone: 'AFT',
+    category: 'bar',
+    description: 'Cocktail bar between Taste & Savor main dining rooms (Deck 6 Aft).',
+  },
+  // Deck 5
+  {
+    id: 'starbucks-5',
+    name: 'Starbucks (Deck 5 / Atrium)',
+    aliases: ['Starbucks', 'Starbucks Deck 5'],
+    deck: 5,
+    zone: 'MID',
+    category: 'bar',
+    description: 'Dedicated Starbucks coffee counter near the Atrium & Guest Services (Deck 5 Mid).',
+  },
 ];
 
-export const JOY_DECKS: DeckInfo[] = [19, 17, 16, 15, 8, 7, 6].map((deck) => ({
+export const JOY_DECKS: DeckInfo[] = [19, 17, 16, 15, 8, 7, 6, 5].map((deck) => ({
   deck,
   label: `Deck ${deck}`,
   spots: JOY_SPOTS.filter((s) => s.deck === deck),

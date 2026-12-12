@@ -117,6 +117,7 @@ export const UserLocalStateSchema = z.object({
   stepFreeRouting: z.boolean().optional(),
   spaciousUi: z.boolean().optional(),
   collapsedRightNow: z.boolean().optional(),
+  autoJumpToNow: z.boolean().optional(),
 });
 
 export type CrewMember = z.infer<typeof CrewMemberSchema>;
