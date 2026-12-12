@@ -85,18 +85,18 @@ export function Header({
         <button
           type="button"
           onClick={onNavigateHome}
-          className="flex items-center gap-2 text-left group min-w-0"
+          className="flex items-center gap-2 text-left group min-w-0 flex-1"
         >
-          <span className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[var(--accent-mint)] text-[var(--bg-void)] shadow-md shrink-0">
-            <Anchor className="w-5 h-5" aria-hidden="true" />
+          <span className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[var(--accent-mint)] text-[var(--bg-void)] shadow-md shrink-0">
+            <Anchor className="w-4 h-4 sm:w-5 sm:h-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-base sm:text-lg font-black tracking-tight text-white group-hover:text-[var(--accent-mint)] transition-colors truncate">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-1.5">
+              <span className="text-sm sm:text-lg font-black tracking-tight text-white group-hover:text-[var(--accent-mint)] transition-colors truncate leading-tight">
                 My Set Saver
               </span>
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${
+                className={`inline-flex items-center gap-1 self-start sm:self-auto px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold border shrink-0 ${
                   isSynced || isSyncing
                     ? 'bg-[#0e3f35] border-[var(--accent-mint)]/50 text-[var(--accent-mint)]'
                     : 'bg-[#3d2314] border-[var(--accent-gold)]/60 text-[var(--accent-gold)]'
@@ -104,11 +104,11 @@ export function Header({
                 title={statusTitle}
               >
                 {isSyncing ? (
-                  <RefreshCw className="w-3 h-3 animate-spin" aria-hidden="true" />
+                  <RefreshCw className="w-2.5 h-2.5 sm:w-3 sm:h-3 animate-spin" aria-hidden="true" />
                 ) : isSynced ? (
-                  <Wifi className="w-3 h-3" aria-hidden="true" />
+                  <Wifi className="w-2.5 h-2.5 sm:w-3 sm:h-3" aria-hidden="true" />
                 ) : (
-                  <WifiOff className="w-3 h-3" aria-hidden="true" />
+                  <WifiOff className="w-2.5 h-2.5 sm:w-3 sm:h-3" aria-hidden="true" />
                 )}
                 <span>{statusLabel}</span>
               </span>
@@ -119,18 +119,26 @@ export function Header({
           </div>
         </button>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onOpenCabin}
-            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-full text-xs font-bold border transition-colors ${
+            aria-label={cabinNumber.trim() ? `Cabin ${cabinNumber.trim()}` : 'Set Cabin'}
+            className={`inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full text-xs font-bold border transition-colors ${
               cabinNumber.trim()
                 ? 'bg-[var(--bg-card)] border-[var(--accent-mint)]/60 text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)]'
                 : 'bg-[var(--accent-pink)] border-[var(--accent-pink)] text-white hover:bg-[var(--accent-pink-hover)]'
             }`}
           >
-            <BedDouble className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{cabinNumber.trim() ? `Cabin ${cabinNumber.trim()}` : 'Cabin'}</span>
+            <BedDouble className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            {cabinNumber.trim() ? (
+              <span>
+                <span className="hidden sm:inline">Cabin </span>
+                {cabinNumber.trim()}
+              </span>
+            ) : (
+              <span>Cabin</span>
+            )}
           </button>
 
           <button
