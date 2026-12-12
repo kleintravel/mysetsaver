@@ -89,6 +89,7 @@ export default function App() {
   const tabScrollRef = useRef<Record<string, number>>({});
   const didInitialAutoJumpRef = useRef(false);
   const [lineupJumpToken, setLineupJumpToken] = useState(0);
+  const [timelineJumpToken, setTimelineJumpToken] = useState(0);
 
   useEffect(() => {
     catalogRef.current = catalog;
@@ -378,6 +379,9 @@ export default function App() {
       if (tab === 'lineup' && isFestivalActive && autoJumpEnabled) {
         setSelectedDay(liveStatus.clock.festivalDate);
         setLineupJumpToken((t) => t + 1);
+      } else if (tab === 'timeline' && isFestivalActive && autoJumpEnabled) {
+        setTimelineDay(liveStatus.clock.festivalDate);
+        setTimelineJumpToken((t) => t + 1);
       } else {
         window.scrollTo({ top: 0, behavior: userState.reduceMotion ? 'auto' : 'smooth' });
       }
@@ -388,6 +392,11 @@ export default function App() {
     if (tab === 'lineup' && isFestivalActive && autoJumpEnabled) {
       setSelectedDay(liveStatus.clock.festivalDate);
       setLineupJumpToken((t) => t + 1);
+      return;
+    }
+    if (tab === 'timeline' && isFestivalActive && autoJumpEnabled) {
+      setTimelineDay(liveStatus.clock.festivalDate);
+      setTimelineJumpToken((t) => t + 1);
       return;
     }
     const targetY = tabScrollRef.current[tab] ?? 0;
@@ -800,6 +809,9 @@ export default function App() {
                 onRevertOverride={handleRevertOverride}
                 onRemoveSavedEvent={toggleSaveEvent}
                 personalItems={userState.personalItems}
+                liveClock={liveStatus.clock}
+                autoJumpToken={timelineJumpToken}
+                reduceMotion={Boolean(userState.reduceMotion)}
               />
             )}
 

@@ -74,9 +74,9 @@ const OPTIONS: ToggleOption[] = [
   },
   {
     key: 'autoJumpToNow',
-    label: 'Auto-Jump to Live Day & Time (Lineup)',
+    label: 'Auto-Jump to Live Day & Time',
     description:
-      'Once the cruise starts, opening the Lineup tab jumps to today and the current set.',
+      'Once the cruise starts, opening Lineup or My Timeline jumps to today and the current set.',
     Icon: Clock,
   },
 ];

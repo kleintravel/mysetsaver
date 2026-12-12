@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import {
   AlertTriangle,
   Anchor,
@@ -18,7 +19,13 @@ import {
   Utensils,
 } from 'lucide-react';
 import { AutographBandsPanel } from './AutographBandsPanel';
-import { formatTimeRange, type ConflictRank, type TightWalkWarning } from '../lib/time';
+import {
+  formatTimeRange,
+  toFestivalMinutes,
+  type ConflictRank,
+  type FestivalClock,
+  type TightWalkWarning,
+} from '../lib/time';
 import type {
   ClashInfo,
   CrewMember,
@@ -51,6 +58,9 @@ interface TimelineViewProps {
   onRevertOverride: (eventId: string) => void;
   onRemoveSavedEvent: (eventId: string) => void;
   personalItems: PersonalItem[];
+  liveClock?: FestivalClock;
+  autoJumpToken?: number;
+  reduceMotion?: boolean;
 }
 
 export function TimelineView({
@@ -76,7 +86,35 @@ export function TimelineView({
   onRevertOverride,
   onRemoveSavedEvent,
   personalItems,
+  liveClock,
+  autoJumpToken = 0,
+  reduceMotion = false,
 }: TimelineViewProps) {
+  const listRef = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    if (autoJumpToken <= 0 || !liveClock) return;
+    if (selectedDay !== 'all' && selectedDay !== liveClock.festivalDate) return;
+
+    const target = items.find((item) => {
+      if (item.day !== liveClock.festivalDate) return false;
+      const startMin = toFestivalMinutes(item.startTime);
+      let endMin = toFestivalMinutes(item.endTime);
+      if (endMin <= startMin) endMin += 24 * 60;
+      return endMin > liveClock.festivalMinutes;
+    });
+
+    if (!target || !listRef.current) return;
+    const el = listRef.current.querySelector(`[data-timeline-id="${CSS.escape(target.id)}"]`);
+    if (el instanceof HTMLElement) {
+      requestAnimationFrame(() => {
+        el.scrollIntoView({
+          behavior: reduceMotion ? 'auto' : 'smooth',
+          block: 'center',
+        });
+      });
+    }
+  }, [autoJumpToken, liveClock, selectedDay, items, reduceMotion]);
   const clashCount = Object.keys(clashes).length;
   const activeDayObj =
     selectedDay === 'all' ? null : catalog.days.find((d) => d.date === selectedDay) ?? null;
@@ -208,7 +246,7 @@ export function TimelineView({
           </button>
         </div>
       ) : (
-        <ol className="space-y-3" role="list">
+        <ol ref={listRef} className="space-y-3" role="list">
           {items.map((item) => {
             const itemClashes = clashes[item.id] ?? [];
             const hasClash = itemClashes.length > 0;
@@ -232,6 +270,7 @@ export function TimelineView({
             return (
               <li
                 key={item.id}
+                data-timeline-id={item.id}
                 className={`rounded-2xl border p-4 transition-all ${
                   isSeen ? 'opacity-75 ' : ''
                 }${
