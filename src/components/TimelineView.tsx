@@ -321,8 +321,8 @@ export function TimelineView({
                     </div>
 
                     {crewGoing.length > 0 && (
-                      <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#a5f3fc]">
-                        <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#103846] border border-[#67e8f9]/45 text-[#a5f3fc]">
+                        <Users className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>Crew going: {crewGoing.join(', ')}</span>
                       </div>
                     )}
